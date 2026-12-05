@@ -43,6 +43,8 @@ export const PatientRolloutReportModal: React.FC<PatientRolloutReportModalProps>
   const [unitFilter, setUnitFilter] = useState<'all' | 'palmas' | 'paraiso'>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 50;
 
   // Filtrar pacientes (sempre antes de qualquer return condicional para respeitar Rules of Hooks)
   const filteredPatients = useMemo(() => {
@@ -75,6 +77,13 @@ export const PatientRolloutReportModal: React.FC<PatientRolloutReportModalProps>
       return matchesSearch && matchesStatus && matchesUnit;
     });
   }, [patients, searchTerm, statusFilter, unitFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPatients.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedPatients = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredPatients.slice(start, start + pageSize);
+  }, [filteredPatients, safePage]);
 
   if (!isOpen) return null;
 
@@ -251,7 +260,10 @@ export const PatientRolloutReportModal: React.FC<PatientRolloutReportModalProps>
               <input
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
                 placeholder="Buscar paciente por nome, WhatsApp ou CPF..."
                 className="w-full h-10 pl-9 pr-3 text-sm border border-slate-200 bg-white rounded-lg focus:outline-none focus:ring-2 focus:ring-[#147A80] text-slate-800"
               />
@@ -261,7 +273,10 @@ export const PatientRolloutReportModal: React.FC<PatientRolloutReportModalProps>
               <Filter className="w-4 h-4 text-slate-400" />
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as 'all' | 'active' | 'pending');
+                  setCurrentPage(1);
+                }}
                 className="h-10 bg-white border border-slate-200 rounded-lg text-sm px-3 focus:outline-none focus:ring-2 focus:ring-[#147A80] font-medium text-slate-800"
               >
                 <option value="all">Todos os Status</option>
@@ -271,7 +286,10 @@ export const PatientRolloutReportModal: React.FC<PatientRolloutReportModalProps>
 
               <select
                 value={unitFilter}
-                onChange={(e) => setUnitFilter(e.target.value as any)}
+                onChange={(e) => {
+                  setUnitFilter(e.target.value as 'all' | 'palmas' | 'paraiso');
+                  setCurrentPage(1);
+                }}
                 className="h-10 bg-white border border-slate-200 rounded-lg text-sm px-3 focus:outline-none focus:ring-2 focus:ring-[#147A80] font-medium text-slate-800"
               >
                 <option value="all">Todas as Unidades</option>
@@ -283,10 +301,11 @@ export const PatientRolloutReportModal: React.FC<PatientRolloutReportModalProps>
 
           {/* Patients Table */}
           <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-            <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-700">Relação de Pacientes e Status no App</span>
               <span className="text-xs font-medium text-[#147A80] tabular-nums">
-                {filteredPatients.length} pacientes exibidos
+                {filteredPatients.length.toLocaleString('pt-BR')} pacientes encontrados
+                {totalPages > 1 ? ` · Página ${safePage} de ${totalPages}` : ''}
               </span>
             </div>
 
@@ -295,78 +314,106 @@ export const PatientRolloutReportModal: React.FC<PatientRolloutReportModalProps>
                 Nenhum paciente encontrado com os filtros selecionados.
               </div>
             ) : (
-              <div className="overflow-x-auto w-full">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 text-xs font-semibold text-slate-600 border-b border-slate-200">
-                      <th className="p-3.5">Paciente & Contato</th>
-                      <th className="p-3.5">Convênio</th>
-                      <th className="p-3.5">Status de Acesso</th>
-                      <th className="p-3.5 text-right print:hidden">Ações da Campanha</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs">
-                    {filteredPatients.map((p) => {
-                      const status = p.app_access_status || (p.is_active === false ? 'blocked' : 'pending_activation');
-                      const isActive = status === 'active';
-                      const phoneFormatted = formatPhoneDisplay(p.mobile_phone);
-                      const isCopied = copiedId === p.id;
+              <>
+                <div className="overflow-x-auto w-full">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 text-xs font-semibold text-slate-600 border-b border-slate-200">
+                        <th className="p-3.5">Paciente & Contato</th>
+                        <th className="p-3.5">Convênio</th>
+                        <th className="p-3.5">Status de Acesso</th>
+                        <th className="p-3.5 text-right print:hidden">Ações da Campanha</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs">
+                      {paginatedPatients.map((p) => {
+                        const status = p.app_access_status || (p.is_active === false ? 'blocked' : 'pending_activation');
+                        const isActive = status === 'active';
+                        const phoneFormatted = formatPhoneDisplay(p.mobile_phone);
+                        const isCopied = copiedId === p.id;
 
-                      return (
-                        <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
-                          <td className="p-3.5">
-                            <div className="font-semibold text-slate-900">{p.name}</div>
-                            <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                              <Phone className="w-3 h-3 text-slate-400" />
-                              <span>{phoneFormatted || 'Não informado'}</span>
-                              {p.document_id && <span className="text-slate-400">· CPF: {p.document_id}</span>}
-                            </div>
-                          </td>
-                          <td className="p-3.5">
-                            <span className="inline-flex px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[11px]">
-                              {p.insurance_plan_name || 'Particular'}
-                            </span>
-                          </td>
-                          <td className="p-3.5">
-                            {isActive ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-                                <CheckCircle className="w-3 h-3 text-emerald-600" />
-                                <span>Ativo no App</span>
+                        return (
+                          <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
+                            <td className="p-3.5">
+                              <div className="font-semibold text-slate-900">{p.name}</div>
+                              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                                <Phone className="w-3 h-3 text-slate-400" />
+                                <span>{phoneFormatted || 'Não informado'}</span>
+                                {p.document_id && <span className="text-slate-400">· CPF: {p.document_id}</span>}
+                              </div>
+                            </td>
+                            <td className="p-3.5">
+                              <span className="inline-flex px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[11px]">
+                                {p.insurance_plan_name || 'Particular'}
                               </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">
-                                <Clock className="w-3 h-3 text-amber-600" />
-                                <span>Pendente de Ativação</span>
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-3.5 text-right print:hidden">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                onClick={() => handleCopyInvite(p)}
-                                title="Copiar link de convite"
-                                className="flex items-center gap-1 px-2.5 h-8 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium text-xs transition-colors cursor-pointer"
-                              >
-                                {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
-                                <span>{isCopied ? 'Copiado' : 'Link'}</span>
-                              </button>
+                            </td>
+                            <td className="p-3.5">
+                              {isActive ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                  <CheckCircle className="w-3 h-3 text-emerald-600" />
+                                  <span>Ativo no App</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">
+                                  <Clock className="w-3 h-3 text-amber-600" />
+                                  <span>Pendente de Ativação</span>
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-3.5 text-right print:hidden">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  onClick={() => handleCopyInvite(p)}
+                                  title="Copiar link de convite"
+                                  className="flex items-center gap-1 px-2.5 h-8 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-medium text-xs transition-colors cursor-pointer"
+                                >
+                                  {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
+                                  <span>{isCopied ? 'Copiado' : 'Link'}</span>
+                                </button>
 
-                              <button
-                                onClick={() => handleWhatsAppInvite(p)}
-                                title="Enviar convite via WhatsApp"
-                                className="flex items-center gap-1 px-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs transition-colors shadow-sm cursor-pointer"
-                              >
-                                <Send className="w-3.5 h-3.5" />
-                                <span>WhatsApp</span>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                                <button
+                                  onClick={() => handleWhatsAppInvite(p)}
+                                  title="Enviar convite via WhatsApp"
+                                  className="flex items-center gap-1 px-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs transition-colors shadow-sm cursor-pointer"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  <span>WhatsApp</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="px-4 py-3 bg-slate-50/70 border-t border-slate-200 flex items-center justify-between gap-2 print:hidden">
+                    <span className="text-xs text-slate-500 tabular-nums">
+                      Exibindo {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filteredPatients.length)} de {filteredPatients.length.toLocaleString('pt-BR')}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        className="px-3 h-8 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        Anterior
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        className="px-3 h-8 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        Próxima
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
