@@ -46,6 +46,7 @@ import type { PatientTermsAcceptanceRecord } from '../data/clubeSorrisoTerms';
 import { patientApiService } from './services/patientApiService';
 import { pushSubscriptionService, urlBase64ToUint8Array } from './services/pushSubscription';
 import { authFetch, setPatientSessionToken, clearPatientSessionToken } from '../services/authSession';
+import { AppUpdateBanner } from '../components/AppUpdateBanner';
 import type {
   PatientTier,
   PatientVoucher,
@@ -1097,6 +1098,7 @@ export const PatientApp: React.FC<PatientAppProps> = ({
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20 font-sans text-gray-800 antialiased selection:bg-[#147A80]/20">
+      <AppUpdateBanner />
       {/* Toast Notification with ESC dismissal */}
       {toastMessage && (
         <div

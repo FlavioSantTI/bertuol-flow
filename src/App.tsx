@@ -28,6 +28,7 @@ import { SupportCenterView } from './components/support/SupportCenterView';
 import { SupportCenterModal } from './components/support/SupportCenterModal';
 import { messagingService } from './services/messagingService';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { SkeletonCard } from './components/SkeletonLoader';
 import { TenantProvider, useTenant } from './contexts/TenantContext';
 import { PatientLayout } from './routes/(patient)/PatientLayout';
@@ -1003,6 +1004,7 @@ export default function App() {
     <TenantProvider>
       <ClinicLayout userContext={effectiveUserContext}>
         <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col font-sans selection:bg-[#147A80]/20 selection:text-slate-900 w-full max-w-full overflow-x-hidden">
+      <AppUpdateBanner />
       {/* Barra Compacta Exclusiva do SuperAdmin Root */}
       {componentAccess.adminSimulationToolbar && (
         <div className="bg-slate-900 text-slate-100 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-3 shrink-0 z-40 border-b border-slate-800">
