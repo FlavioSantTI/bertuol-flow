@@ -50,6 +50,7 @@ interface HeaderProps {
   onOpenChangePasswordModal?: () => void;
   onOpenWebAuthnModal?: () => void;
   onOpenRolloutReportModal?: () => void;
+  onOpenPatientRolloutReportModal?: () => void;
   onOpenVoucherModal?: () => void;
   onOpenTotemQRModal?: () => void;
   onOpenAdminGamificationModal?: () => void;
@@ -78,6 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenChangePasswordModal,
   onOpenWebAuthnModal,
   onOpenRolloutReportModal,
+  onOpenPatientRolloutReportModal,
   onOpenVoucherModal,
   onOpenTotemQRModal,
   onOpenAdminGamificationModal,
@@ -254,6 +256,19 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <TrendingUp className="w-4 h-4 text-slate-500 shrink-0" />
               <span>Relatório de Implantação</span>
+            </button>
+          )}
+          {onOpenPatientRolloutReportModal && (
+            <button
+              type="button"
+              onClick={() => {
+                closeFn();
+                onOpenPatientRolloutReportModal();
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors text-left cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-teal-600 shrink-0" />
+              <span>Campanha & Acessos dos Pacientes</span>
             </button>
           )}
         </div>

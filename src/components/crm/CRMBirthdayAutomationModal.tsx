@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppUserContext, Clinic } from '../../types/database';
 import { CRMService } from '../../services/crmService';
+import { authFetch } from '../../services/authSession';
 import { buildOfficialUrl } from '../../config/siteUrls';
 import {
   BirthdayAutomationConfig,
@@ -118,7 +119,7 @@ export const CRMBirthdayAutomationModal: React.FC<CRMBirthdayAutomationModalProp
     setLoadingConfig(true);
     setErrorMessage(null);
     try {
-      const res = await fetch('/api/crm/birthdays/config', {
+      const res = await authFetch('/api/crm/birthdays/config', {
         method: 'GET',
         headers: authHeaders,
       });
@@ -173,7 +174,7 @@ export const CRMBirthdayAutomationModal: React.FC<CRMBirthdayAutomationModalProp
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
-      const res = await fetch('/api/crm/birthdays/config', {
+      const res = await authFetch('/api/crm/birthdays/config', {
         method: 'PUT',
         headers: authHeaders,
         body: JSON.stringify(config),
@@ -210,7 +211,7 @@ export const CRMBirthdayAutomationModal: React.FC<CRMBirthdayAutomationModalProp
     setRunResult(null);
 
     try {
-      const res = await fetch('/api/crm/birthdays/run-daily', {
+      const res = await authFetch('/api/crm/birthdays/run-daily', {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({

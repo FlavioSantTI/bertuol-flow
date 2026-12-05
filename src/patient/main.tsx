@@ -6,6 +6,9 @@ import '../index.css';
 
 import { registerSW } from 'virtual:pwa-register';
 import { APP_VERSION } from '../config/version';
+import { installAuthFetchInterceptor } from '../services/authSession';
+
+installAuthFetchInterceptor();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {

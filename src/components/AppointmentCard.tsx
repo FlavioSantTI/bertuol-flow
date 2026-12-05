@@ -1,13 +1,14 @@
 import React from 'react';
 import { Appointment } from '../types/database';
-import { ChevronRight, CheckCircle2, Phone } from 'lucide-react';
+import { ChevronRight, CheckCircle2, Phone, MessageCircle, CalendarPlus } from 'lucide-react';
 
 interface AppointmentCardProps {
   appointment: Appointment;
   onClick: () => void;
+  onOpenSchedule?: (appointment: Appointment) => void;
 }
 
-export const AppointmentCard: React.FC<AppointmentCardProps> = ({ appointment, onClick }) => {
+export const AppointmentCard: React.FC<AppointmentCardProps> = ({ appointment, onClick, onOpenSchedule }) => {
   const categoryColor = appointment.category?.color || '#147A80';
   const categoryName = appointment.category?.description || 'Geral';
   const hasAiSummary = Boolean(appointment.ai_summary);
@@ -97,10 +98,24 @@ export const AppointmentCard: React.FC<AppointmentCardProps> = ({ appointment, o
         {/* Right Action Affordance */}
         <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 shrink-0">
           {appointment.MobilePhone && (
-            <span className="sm:hidden text-xs text-slate-500 flex items-center gap-1 font-mono tabular-nums">
-              <Phone className="w-3 h-3 text-slate-400" />
-              {appointment.MobilePhone}
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="sm:hidden text-xs text-slate-500 flex items-center gap-1 font-mono tabular-nums">
+                <Phone className="w-3 h-3 text-slate-400" />
+                {appointment.MobilePhone}
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenSchedule?.(appointment);
+                }}
+                title="Agendar Consulta (CRM / Clinicorp)"
+                className="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#147A80] border border-teal-200/70 transition-colors inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Agendar</span>
+              </button>
+            </div>
           )}
 
           <div className="w-9 h-9 rounded-lg bg-slate-50 group-hover:bg-[#EBF8F8] flex items-center justify-center text-slate-400 group-hover:text-[#147A80] transition-colors ml-auto sm:ml-0">

@@ -1,8 +1,8 @@
-# 🦷 Bertuol Odontologia Avançada — Versão 1.9.8
+# 🦷 Bertuol Odontologia Avançada — Versão 1.9.12
 
-> **Plataforma Web Multi-Tenant de Gestão de Clínicas Odontológicas, Clube Sorriso Bertuol v1.0 (4 Níveis, 11 Regras, 15 Recompensas, Crédito Sorriso & Aceite Obrigatório de Termos e LGPD no Primeiro Acesso), Central de Suporte Unificada (36 Guias por Perfil, Chat de IA com Isolamento e Cartilhas A4 em PDF), Central de Credenciais de Clientes (6.285+ Pacientes), CRM Comercial Multi-Funil com Data do Orçamento separada da Última Vinda Real à Clínica (Clinicorp), Pipeline de Aniversariantes & Automação Diária de Vouchers (`BRT-ANIV`), Integração Bidirecional Clinicorp & WhatsApp, Mensageria Interna Multi-Participante, Agenda Diária Inteligente com IA Gemini e PWA do Paciente.**
+> **Plataforma Web Multi-Tenant de Gestão de Clínicas Odontológicas, Clube Sorriso Bertuol v1.0, Agendamento Direto Integrado ao Clinicorp a partir de Cards e Detalhes de Pacientes, Reconciliação Automática de Orçamentos em Aberto no CRM, Central de Suporte Unificada, Central de Credenciais de Clientes, Integração Bidirecional Clinicorp & WhatsApp, Mensageria Interna Multi-Participante, Agenda Diária Inteligente com IA Gemini e PWA do Paciente.**
 
-[![Versão](https://img.shields.io/badge/vers%C3%A3o-v1.9.8-147A80.svg?style=for-the-badge)](https://github.com/FlavioSantTI/bertuol-flow)
+[![Versão](https://img.shields.io/badge/vers%C3%A3o-v1.9.12-147A80.svg?style=for-the-badge)](https://github.com/FlavioSantTI/bertuol-flow)
 [![React](https://img.shields.io/badge/React-19.0-61DAFB.svg?style=for-the-badge&logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6.svg?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-06B6D4.svg?style=for-the-badge&logo=tailwindcss)](https://tailwindcss.com/)

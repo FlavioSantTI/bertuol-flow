@@ -13,6 +13,7 @@ import {
   RefreshCw,
   AlertCircle,
   MessageCircle,
+  CalendarPlus,
   Stethoscope,
   Info,
   Lock,
@@ -22,12 +23,14 @@ interface AppointmentDetailModalProps {
   appointment: Appointment | null;
   onClose: () => void;
   onUpdateSummary: (appointmentId: number, summary: string) => void;
+  onOpenSchedule?: (appointment: Appointment) => void;
 }
 
 export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
   appointment,
   onClose,
   onUpdateSummary,
+  onOpenSchedule,
 }) => {
   const [isLoadingAi, setIsLoadingAi] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -186,17 +189,19 @@ export const AppointmentDetailModal: React.FC<AppointmentDetailModalProps> = ({
                     {appointment.MobilePhone || 'Não cadastrado'}
                   </a>
 
-                  {whatsappUrl && (
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Abrir WhatsApp"
-                      className="px-2 py-1 rounded-lg bg-teal-50 text-[#147A80] hover:bg-teal-100 border border-teal-200/70 transition-colors inline-flex items-center gap-1 text-xs font-medium"
+                  {appointment && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenSchedule?.(appointment);
+                      }}
+                      title="Agendar Consulta (CRM / Clinicorp)"
+                      className="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#147A80] border border-teal-200/70 transition-colors inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
                     >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      WhatsApp
-                    </a>
+                      <CalendarPlus className="w-4 h-4" />
+                      Agendar Consulta
+                    </button>
                   )}
                 </div>
               </div>

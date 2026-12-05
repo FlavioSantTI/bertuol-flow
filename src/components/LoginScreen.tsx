@@ -16,6 +16,7 @@ import {
   Smile,
 } from 'lucide-react';
 import { dataService, getDefaultPermissionsForRole, normalizeUserRole } from '../services/dataService';
+import { authFetch, setStaffSessionToken } from '../services/authSession';
 import { webauthnService } from '../services/webauthnService';
 import { SystemUser, AppUserContext } from '../types/database';
 import { APP_VERSION, APP_NAME } from '../config/version';
@@ -56,69 +57,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
   const [changeSuccess, setChangeSuccess] = useState<boolean>(false);
 
-  // Demo Profiles list
-  const [showDemoProfiles, setShowDemoProfiles] = useState<boolean>(false);
-  const [systemUsers, setSystemUsers] = useState<SystemUser[]>([]);
-  const [inviteUserFound, setInviteUserFound] = useState<SystemUser | null>(null);
+  const [inviteEmailDetected, setInviteEmailDetected] = useState<string | null>(null);
 
   useEffect(() => {
-    // Restore remembered credentials if enabled and not overridden by query params
+    // Segurança: limpar qualquer senha antiga salva em localStorage em versões anteriores
+    try {
+      localStorage.removeItem('bertuol_saved_password');
+    } catch {}
+
+    // Restaurar apenas o e-mail lembrado (nunca a senha) se habilitado e sem query params
     try {
       const savedRemember = localStorage.getItem('bertuol_remember_credentials') === 'true';
       if (savedRemember && !initialEmail && !initialUserId) {
         const savedEmail = localStorage.getItem('bertuol_saved_email');
-        const savedPassword = localStorage.getItem('bertuol_saved_password');
         if (savedEmail) setEmail(savedEmail);
-        if (savedPassword) setPassword(savedPassword);
       }
     } catch {}
 
-    // If initialUserId matches Avaliador Bertuol, prefill email
-    if (initialUserId === 'usr_1790684828991_8v2hw' && !email) {
-      setEmail('suporte@flaviosantiago.com.br');
-    }
-
-    const users = dataService.getSystemUsers();
-    setSystemUsers(users);
-
-    // Check if coming with query params
-    if (initialUserId) {
-      const found = users.find((u) => u.id === initialUserId);
-      if (found) {
-        setInviteUserFound(found);
-        setEmail(found.email);
-      }
-    }
-
     if (initialEmail) {
-      const found = users.find((u) => u.email.toLowerCase() === initialEmail.toLowerCase());
-      if (found) {
-        setInviteUserFound(found);
-        setEmail(found.email);
-      } else {
-        setEmail(initialEmail);
+      setEmail(initialEmail);
+      setInviteEmailDetected(initialEmail);
+    } else if (initialUserId) {
+      const localMatch = dataService.getSystemUsers().find((u) => u.id === initialUserId);
+      if (localMatch?.email) {
+        setEmail(localMatch.email);
+        setInviteEmailDetected(localMatch.email);
       }
     }
-
-    // Sync from server registry
-    fetch('/api/system-users')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && Array.isArray(data.users)) {
-          data.users.forEach((su: SystemUser) => dataService.upsertSystemUser(su, { skipRemoteSync: true }));
-          const updatedUsers = dataService.getSystemUsers();
-          setSystemUsers(updatedUsers);
-
-          if (initialUserId) {
-            const found = updatedUsers.find((u) => u.id === initialUserId);
-            if (found) {
-              setInviteUserFound(found);
-              setEmail(found.email);
-            }
-          }
-        }
-      })
-      .catch(() => {});
   }, [initialUserId, initialEmail]);
 
   useEffect(() => {
@@ -140,7 +105,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           ...getDefaultPermissionsForRole(normalizedRole),
           ...(res.user.permissions || {}),
         };
-        // Sync local representation
         dataService.upsertSystemUser(
           {
             ...res.user,
@@ -150,7 +114,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           { skipRemoteSync: true }
         );
 
-        // Set authenticated user context
         dataService.setUserContext({
           userId: res.user.id,
           userName: res.user.name,
@@ -181,46 +144,64 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  // Handle standard login
+  // Handle standard login (strictly server-verified via /api/login)
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setIsLoading(true);
 
     try {
-      // 1. Direct Online Authentication via /api/login (Supabase)
-      const apiRes = await fetch('/api/login', {
+      const apiRes = await authFetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim(), password: password.trim() }),
       });
-      const apiData = await apiRes.json();
+      const apiData = await apiRes.json().catch(() => ({}));
 
-      if (apiData.success && apiData.user) {
+      if (apiRes.ok && apiData.success && apiData.user) {
         setIsLoading(false);
+
+        if (apiData.sessionToken) {
+          setStaffSessionToken(apiData.sessionToken);
+        }
+
         const normalizedRole = normalizeUserRole(apiData.user.role);
         const mergedPermissions = {
           ...getDefaultPermissionsForRole(normalizedRole),
           ...(apiData.user.permissions || {}),
         };
-        // Sync local representation
+
         dataService.upsertSystemUser(
           {
             ...apiData.user,
             role: normalizedRole,
             permissions: mergedPermissions,
-            password: password.trim(),
             mustChangePassword: Boolean(apiData.mustChangePassword),
           },
           { skipRemoteSync: true }
         );
 
+        // Remember email only (never persist plaintext passwords in localStorage)
+        try {
+          localStorage.removeItem('bertuol_saved_password');
+          if (rememberCredentials) {
+            localStorage.setItem('bertuol_remember_credentials', 'true');
+            localStorage.setItem('bertuol_saved_email', email.trim());
+          } else {
+            localStorage.removeItem('bertuol_remember_credentials');
+            localStorage.removeItem('bertuol_saved_email');
+          }
+        } catch {}
+
         if (apiData.mustChangePassword) {
-          setPendingFirstAccessUser(apiData.user);
+          setPendingFirstAccessUser({
+            ...apiData.user,
+            role: normalizedRole,
+            permissions: mergedPermissions,
+          });
           return;
         }
 
-        // Set authenticated user context
         dataService.setUserContext({
           userId: apiData.user.id,
           userName: apiData.user.name,
@@ -235,70 +216,28 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           mustChangePassword: false,
         });
 
-        // Persist remembered credentials if requested
-        try {
-          if (rememberCredentials) {
-            localStorage.setItem('bertuol_remember_credentials', 'true');
-            localStorage.setItem('bertuol_saved_email', email.trim());
-            localStorage.setItem('bertuol_saved_password', password.trim());
-          } else {
-            localStorage.removeItem('bertuol_remember_credentials');
-            localStorage.removeItem('bertuol_saved_email');
-            localStorage.removeItem('bertuol_saved_password');
-          }
-        } catch {}
-
         const userCtx = dataService.getUserContext();
         onLoginSuccess(userCtx);
         return;
       }
 
-      if (apiData.error) {
-        setIsLoading(false);
-        setError(apiData.error);
-        return;
-      }
-
-      // Fallback to local if needed
-      const res = dataService.login(email, password);
       setIsLoading(false);
-      if (!res.success || !res.user) {
-        setError(res.error || 'Falha ao autenticar.');
-        return;
-      }
-      if (res.mustChangePassword) {
-        setPendingFirstAccessUser(res.user);
-        return;
-      }
-
-      // Persist remembered credentials if requested
-      try {
-        if (rememberCredentials) {
-          localStorage.setItem('bertuol_remember_credentials', 'true');
-          localStorage.setItem('bertuol_saved_email', email.trim());
-          localStorage.setItem('bertuol_saved_password', password.trim());
-        } else {
-          localStorage.removeItem('bertuol_remember_credentials');
-          localStorage.removeItem('bertuol_saved_email');
-          localStorage.removeItem('bertuol_saved_password');
-        }
-      } catch {}
-
-      const userCtx = dataService.getUserContext();
-      onLoginSuccess(userCtx);
+      setError(
+        apiData.error || 'E-mail ou senha incorretos. Verifique os dados e tente novamente.'
+      );
     } catch {
       setIsLoading(false);
       setError('Erro de conexão ao processar login. Verifique sua conexão e tente novamente.');
     }
   };
 
-  // Handle first access new password submit
+  // Handle first access new password submit (persists salted scrypt hash on server)
   const handleFirstAccessSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingFirstAccessUser) return;
     setError(null);
 
-    if (newPassword.length < 6) {
+    if (newPassword.trim().length < 6) {
       setError('A nova senha deve possuir no mínimo 6 caracteres.');
       return;
     }
@@ -309,47 +248,54 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
 
     setIsLoading(true);
-
-    // Save locally
-    const res = dataService.changeUserPassword(pendingFirstAccessUser.id, newPassword);
-
-    // Also persist directly on server
     try {
-      await fetch('/api/change-password', {
+      const apiRes = await authFetch('/api/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: pendingFirstAccessUser.id, newPassword }),
+        body: JSON.stringify({
+          userId: pendingFirstAccessUser.id,
+          newPassword: newPassword.trim(),
+        }),
       });
-    } catch {}
+      const apiData = await apiRes.json().catch(() => ({}));
+      setIsLoading(false);
 
-    setIsLoading(false);
-
-    if (!res.success || !res.user) {
-      setError(res.error || 'Erro ao registrar nova senha.');
-      return;
-    }
-
-    setChangeSuccess(true);
-    setTimeout(() => {
-      // Authenticate user with their new password
-      const authRes = dataService.login(res.user!.email, newPassword);
-      if (authRes.success) {
-        const userCtx = dataService.getUserContext();
-        onLoginSuccess(userCtx);
+      if (!apiRes.ok || !apiData.success) {
+        setError(apiData.error || 'Não foi possível salvar sua nova senha. Tente novamente.');
+        return;
       }
-    }, 1000);
-  };
 
-  // Quick 1-click test login for review & simulation
-  const handleQuickLogin = (user: SystemUser) => {
-    setError(null);
-    if (user.mustChangePassword) {
-      setEmail(user.email);
-      setPassword(user.initialPassword || user.password || 'Bertuol@2026');
-      setPendingFirstAccessUser(user);
-    } else {
-      const ctx = dataService.loginDirect(user);
-      onLoginSuccess(ctx);
+      if (apiData.sessionToken) {
+        setStaffSessionToken(apiData.sessionToken);
+      }
+
+      const normalizedRole = normalizeUserRole(pendingFirstAccessUser.role);
+      const mergedPermissions = {
+        ...getDefaultPermissionsForRole(normalizedRole),
+        ...(pendingFirstAccessUser.permissions || {}),
+      };
+
+      dataService.setUserContext({
+        userId: pendingFirstAccessUser.id,
+        userName: pendingFirstAccessUser.name,
+        email: pendingFirstAccessUser.email,
+        role: normalizedRole,
+        clinicId: pendingFirstAccessUser.clinicId || 1,
+        receptionClinicId: normalizedRole === 'receptionist' ? (pendingFirstAccessUser.clinicId || 1) : undefined,
+        allowedClinicIds: pendingFirstAccessUser.allowedClinicIds || [pendingFirstAccessUser.clinicId || 1],
+        dentistId: normalizedRole === 'dentist' ? (pendingFirstAccessUser.dentist_id || 5229563695136768) : undefined,
+        permissions: mergedPermissions,
+        isAuthenticated: true,
+        mustChangePassword: false,
+      });
+
+      setChangeSuccess(true);
+      setTimeout(() => {
+        onLoginSuccess(dataService.getUserContext());
+      }, 900);
+    } catch {
+      setIsLoading(false);
+      setError('Erro de conexão ao salvar nova senha. Tente novamente.');
     }
   };
 
@@ -401,19 +347,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           {!pendingFirstAccessUser && (
             <div className="p-6 sm:p-7 space-y-5">
               {/* Detected Invite Greeting Banner */}
-              {inviteUserFound && (
+              {inviteEmailDetected && (
                 <div className="p-3.5 bg-teal-50/70 border border-teal-200/80 text-[#147A80] rounded-xl flex items-start gap-2.5">
                   <Sparkles className="w-4 h-4 text-[#147A80] shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold text-xs block">
-                      Olá, {inviteUserFound.name}!
+                      Convite de Acesso Detectado
                     </span>
                     <span className="text-[11px] text-[#147A80] leading-snug block mt-0.5">
-                      Seu acesso ao sistema foi liberado. Digite a senha provisória recebida no WhatsApp (ex:{' '}
-                      <code className="font-mono font-bold bg-teal-100/70 text-[#147A80] px-1 rounded">
-                        Bertuol@2026
-                      </code>
-                      ) para acessar.
+                      Seu e-mail já foi preenchido. Digite a senha provisória recebida pelo WhatsApp da clínica para concluir seu primeiro acesso.
                     </span>
                   </div>
                 </div>
@@ -529,7 +471,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       className="w-4 h-4 rounded-md border-slate-300 text-[#147A80] focus:ring-[#147A80] focus:ring-offset-0 cursor-pointer accent-[#147A80]"
                     />
                     <span className="text-xs font-medium text-slate-700 group-hover:text-slate-900 transition-colors">
-                      Lembrar login e senha
+                      Lembrar meu e-mail
                     </span>
                   </label>
                   <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">

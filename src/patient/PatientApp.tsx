@@ -45,6 +45,8 @@ import type { PatientTermsAcceptanceRecord } from '../data/clubeSorrisoTerms';
 // Patient Services & Types
 import { patientApiService } from './services/patientApiService';
 import { pushSubscriptionService, urlBase64ToUint8Array } from './services/pushSubscription';
+import { authFetch, setPatientSessionToken, clearPatientSessionToken } from '../services/authSession';
+import { AppUpdateBanner } from '../components/AppUpdateBanner';
 import type {
   PatientTier,
   PatientVoucher,
@@ -219,7 +221,7 @@ export const PatientApp: React.FC<PatientAppProps> = ({
     let active = true;
     setIsVerifyingToken(true);
 
-    fetch('/api/patient/auth/login', {
+    authFetch('/api/patient/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: 'token', activationToken: urlActivationToken }),
@@ -228,6 +230,9 @@ export const PatientApp: React.FC<PatientAppProps> = ({
       .then(({ ok, data }) => {
         if (!active) return;
         if (ok && data?.success && data?.patient) {
+          if (data.token) {
+            setPatientSessionToken(data.token);
+          }
           const pName = cleanPatientName(data.patient.name);
           const pPhone = String(data.patient.phone || '');
           const pClinicId = Number(data.patient.clinicId || initialClinicId || 1);
@@ -263,7 +268,40 @@ export const PatientApp: React.FC<PatientAppProps> = ({
     };
   }, [isAuthenticated, urlActivationToken, initialClinicId]);
 
+  // Rehydrate in-memory patient Bearer token from HttpOnly cookie on reload
+  useEffect(() => {
+    let active = true;
+    authFetch('/api/patient/auth/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.authenticated || !data?.patient) return;
+        if (data.token) {
+          setPatientSessionToken(data.token);
+        }
+        if (!isAuthenticated) {
+          const pName = cleanPatientName(data.patient.name);
+          const pPhone = String(data.patient.phone || '');
+          const pClinicId = Number(data.patient.clinicId || initialClinicId || 1);
+          setPatientId(data.patient.id ? String(data.patient.id) : null);
+          setPhone(pPhone);
+          setPatientName(pName);
+          setClinicId(pClinicId);
+          setTermsAccepted(data.termsAccepted === true);
+          setTermsAcceptance(data.termsAcceptance || null);
+          setTermsStatusChecked(true);
+          setIsAuthenticated(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handlePatientLoginSuccess = (payload: PatientLoginSuccessPayload) => {
+    if (payload.token) {
+      setPatientSessionToken(payload.token);
+    }
     const cleanName = cleanPatientName(payload.name);
     const cleanPhone = payload.phone.replace(/\D/g, '');
     const targetClinicId = payload.clinicId || initialClinicId || 1;
@@ -824,6 +862,8 @@ export const PatientApp: React.FC<PatientAppProps> = ({
   };
 
   const handleLogout = () => {
+    clearPatientSessionToken();
+    authFetch('/api/patient/auth/logout', { method: 'POST' }).catch(() => {});
     localStorage.removeItem('bertuol_patient_authenticated');
     localStorage.removeItem('bertuol_patient_phone');
     localStorage.removeItem('bertuol_patient_name');
@@ -1058,6 +1098,7 @@ export const PatientApp: React.FC<PatientAppProps> = ({
 
   return (
     <div className="min-h-screen bg-gray-50 pb-20 font-sans text-gray-800 antialiased selection:bg-[#147A80]/20">
+      <AppUpdateBanner />
       {/* Toast Notification with ESC dismissal */}
       {toastMessage && (
         <div

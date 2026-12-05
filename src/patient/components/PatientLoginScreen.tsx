@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { BertuolLogo } from '../../components/BertuolLogo';
 import { APP_VERSION } from '../../config/version';
+import { authFetch } from '../../services/authSession';
 
 import type { PatientTermsAcceptanceRecord } from '../../data/clubeSorrisoTerms';
 
@@ -107,7 +108,7 @@ export const PatientLoginScreen: React.FC<PatientLoginScreenProps> = ({
 
     setIsLoading(true);
     try {
-      const res = await fetch('/api/patient/auth/login', {
+      const res = await authFetch('/api/patient/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -163,7 +164,7 @@ export const PatientLoginScreen: React.FC<PatientLoginScreenProps> = ({
 
     setIsLoading(true);
     try {
-      const res = await fetch('/api/patient/auth/login', {
+      const res = await authFetch('/api/patient/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -218,7 +219,7 @@ export const PatientLoginScreen: React.FC<PatientLoginScreenProps> = ({
 
     setIsLoading(true);
     try {
-      const res = await fetch('/api/patient/auth/login', {
+      const res = await authFetch('/api/patient/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

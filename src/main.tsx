@@ -2,8 +2,11 @@ import React, { Component, ErrorInfo, ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { APP_VERSION } from './config/version';
+import { installAuthFetchInterceptor } from './services/authSession';
 import App from './App.tsx';
 import './index.css';
+
+installAuthFetchInterceptor();
 
 interface ErrorBoundaryProps {
   children: ReactNode;

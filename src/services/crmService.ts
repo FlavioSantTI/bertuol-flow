@@ -1289,7 +1289,31 @@ export class CRMService {
       const newStageId = this.getStageIdBySemantic(budgetPipeline, 'new');
       const convertedStageId = this.getStageIdBySemantic(budgetPipeline, 'converted');
 
+      const activeOpenIds = new Set<number>(openEstimates.map((e) => Number(e.id)));
       let opportunities = [...current];
+
+      // Reconcile and archive stale/closed budgets that are no longer open in Clinicorp
+      opportunities = opportunities.map((opp) => {
+        if (opp.pipelineId !== 'budgets' || !opp.estimateId) return opp;
+        const estIdNum = Number(opp.estimateId);
+        const oppPipeline = pipelines.find((p) => p.id === opp.pipelineId) || budgetPipeline;
+        const sem = this.resolveStageSemantic(oppPipeline, opp.stage);
+        if (sem === 'converted' || sem === 'lost') return opp;
+
+        if (!activeOpenIds.has(estIdNum) && !approvedIds.has(estIdNum)) {
+          const lostStageId = this.getStageIdBySemantic(oppPipeline, 'lost') || opp.stage;
+          const nextOpp: CRMLeadOpportunity = {
+            ...opp,
+            stage: lostStageId,
+            labels: Array.from(new Set([...(opp.labels || []), 'Orçamento Baixado / Fechado'])),
+            notes: `Orçamento #${opp.estimateId} não consta mais como aberto no Clinicorp. Arquivado automaticamente.`,
+            updatedAt: new Date().toISOString(),
+          };
+          this.syncEstimateUpdateToSupabase(nextOpp);
+          return nextOpp;
+        }
+        return opp;
+      });
       let added = 0;
       let updated = 0;
       let approvedUpdated = 0;

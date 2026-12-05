@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { authFetch } from '../services/authSession';
 import {
   MessageSquare,
   Search,
@@ -492,7 +493,7 @@ export const InternalMessagingModal: React.FC<InternalMessagingModalProps> = ({
     if (isOpen) {
       loadConversations(false);
       // Carrega lista de equipe (atendentes, gestores, etc.) para inclusão como participantes
-      fetch('/api/system-users')
+      authFetch('/api/system-users')
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           const list = Array.isArray(data?.users) ? data.users : dataService.getSystemUsers();

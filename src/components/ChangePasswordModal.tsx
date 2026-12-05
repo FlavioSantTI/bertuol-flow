@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { KeyRound, Lock, Eye, EyeOff, CheckCircle2, AlertCircle, X, ShieldCheck, Sparkles } from 'lucide-react';
-import { AppUserContext, SystemUser } from '../types/database';
-import { dataService, getDefaultPermissionsForRole } from '../services/dataService';
+import { AppUserContext } from '../types/database';
+import { dataService } from '../services/dataService';
+import { authFetch, setStaffSessionToken } from '../services/authSession';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
@@ -34,13 +36,16 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   // Password strength check
   const isLengthOk = newPassword.length >= 6;
   const hasLetter = /[a-zA-Z]/.test(newPassword);
-  const hasNumberOrSymbol = /[\d!@#$%^&*(),.?":{}|<>]/.test(newPassword);
   const isMatch = newPassword === confirmPassword && newPassword.length > 0;
-  const isStrong = isLengthOk && hasLetter && hasNumberOrSymbol;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (!isForcedFirstAccess && !currentPassword.trim()) {
+      setError('Informe sua senha atual para confirmar a alteração.');
+      return;
+    }
 
     if (!isLengthOk) {
       setError('A nova senha deve ter pelo menos 6 caracteres.');
@@ -52,65 +57,48 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       return;
     }
 
-    // Find user in system by userId, getSystemUserById, or email
-    let targetUser = currentUserContext.userId ? dataService.getSystemUserById(currentUserContext.userId) : undefined;
-    if (!targetUser) {
-      const allUsers = dataService.getSystemUsers();
-      targetUser = allUsers.find(
-        (u) =>
-          (currentUserContext.userId && u.id === currentUserContext.userId) ||
-          (currentUserContext.email && u.email.toLowerCase() === currentUserContext.email.toLowerCase()) ||
-          (currentUserContext.dentistId && u.dentist_id === currentUserContext.dentistId)
-      );
-    }
+    setIsSubmitting(true);
+    try {
+      const apiRes = await authFetch('/api/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: currentUserContext.userId || currentUserContext.email,
+          currentPassword: currentPassword.trim() || undefined,
+          newPassword: newPassword.trim(),
+        }),
+      });
+      const apiData = await apiRes.json().catch(() => ({}));
+      setIsSubmitting(false);
 
-    let userToUpdate: SystemUser;
-    if (targetUser) {
-      userToUpdate = targetUser;
-    } else {
-      // Auto-register session user if missing in current local storage
-      userToUpdate = {
-        id: currentUserContext.userId || `usr_${Date.now()}`,
-        name: currentUserContext.userName || 'Profissional Bertuol',
-        email: currentUserContext.email || 'usuario@bertuolodontologia.com.br',
-        role: currentUserContext.role || 'dentist',
-        clinicId: currentUserContext.clinicId || 1,
-        allowedClinicIds: currentUserContext.allowedClinicIds || [1],
-        dentist_id: currentUserContext.dentistId,
-        permissions: getDefaultPermissionsForRole(currentUserContext.role || 'dentist'),
-        active: true,
-        mustChangePassword: false,
-        createdAt: new Date().toISOString(),
-      };
-      dataService.upsertSystemUser(userToUpdate);
-    }
-
-    // If current password provided, verify if matches (or accept Bertuol@2026 or targetUser.initialPassword)
-    if (userToUpdate.password && currentPassword.trim()) {
-      const inputPass = currentPassword.trim();
-      const matches =
-        inputPass === userToUpdate.password ||
-        inputPass === userToUpdate.initialPassword ||
-        inputPass === 'Bertuol@2026';
-      if (!matches) {
-        setError('A senha provisória informada não confere com a recebida.');
+      if (!apiRes.ok || !apiData.success) {
+        setError(apiData.error || 'Não foi possível alterar a senha. Verifique sua senha atual.');
         return;
       }
+
+      if (apiData.sessionToken) {
+        setStaffSessionToken(apiData.sessionToken);
+      }
+
+      dataService.setUserContext({
+        ...currentUserContext,
+        mustChangePassword: false,
+      });
+
+      setSuccess(true);
+      if (onPasswordChanged) onPasswordChanged();
+
+      setTimeout(() => {
+        setSuccess(false);
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        onClose();
+      }, 1400);
+    } catch {
+      setIsSubmitting(false);
+      setError('Erro de conexão ao alterar senha. Tente novamente.');
     }
-
-    const res = dataService.changeUserPassword(userToUpdate.id, newPassword.trim());
-    if (!res.success) {
-      setError(res.error || 'Falha ao alterar senha.');
-      return;
-    }
-
-    setSuccess(true);
-    if (onPasswordChanged) onPasswordChanged();
-
-    setTimeout(() => {
-      setSuccess(false);
-      onClose();
-    }, 1800);
   };
 
   return (
@@ -269,11 +257,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             )}
             <button
               type="submit"
-              disabled={!isLengthOk || !isMatch || success}
+              disabled={!isLengthOk || !isMatch || success || isSubmitting}
               className="h-10 px-5 rounded-lg bg-[#147A80] hover:bg-[#0f5c61] disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-xs sm:text-sm transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <ShieldCheck className="w-4 h-4" />
-              <span>Salvar Nova Senha</span>
+              <span>{isSubmitting ? 'Salvando...' : 'Salvar Nova Senha'}</span>
             </button>
           </div>
         </form>

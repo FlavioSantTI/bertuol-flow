@@ -28,6 +28,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { AppUserContext, Clinic } from '../../types/database';
+import { authFetch } from '../../services/authSession';
 import { buildOfficialUrl } from '../../config/siteUrls';
 import type {
   SorrisoCampaignConfig,
@@ -121,7 +122,7 @@ export const CRMCampaignLaunchModal: React.FC<CRMCampaignLaunchModalProps> = ({
   const fetchStatus = useCallback(async () => {
     setLoadingStatus(true);
     try {
-      const res = await fetch('/api/crm/campaigns/sorriso/config', {
+      const res = await authFetch('/api/crm/campaigns/sorriso/config', {
         method: 'GET',
         headers: authHeaders,
       });
@@ -159,7 +160,7 @@ export const CRMCampaignLaunchModal: React.FC<CRMCampaignLaunchModalProps> = ({
     setLoadingPreview(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/crm/campaigns/sorriso/preview', {
+      const res = await authFetch('/api/crm/campaigns/sorriso/preview', {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({
@@ -201,7 +202,7 @@ export const CRMCampaignLaunchModal: React.FC<CRMCampaignLaunchModalProps> = ({
         .map((k) => k.trim())
         .filter(Boolean);
 
-      const res = await fetch('/api/crm/campaigns/sorriso/config', {
+      const res = await authFetch('/api/crm/campaigns/sorriso/config', {
         method: 'PUT',
         headers: authHeaders,
         body: JSON.stringify({
@@ -241,7 +242,7 @@ export const CRMCampaignLaunchModal: React.FC<CRMCampaignLaunchModalProps> = ({
     setEnqueuing(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/crm/campaigns/sorriso/enqueue', {
+      const res = await authFetch('/api/crm/campaigns/sorriso/enqueue', {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({
@@ -280,7 +281,7 @@ export const CRMCampaignLaunchModal: React.FC<CRMCampaignLaunchModalProps> = ({
     setProcessingBatch(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/crm/campaigns/sorriso/process-batch', {
+      const res = await authFetch('/api/crm/campaigns/sorriso/process-batch', {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({
@@ -320,7 +321,7 @@ export const CRMCampaignLaunchModal: React.FC<CRMCampaignLaunchModalProps> = ({
     setControlling(true);
     setFeedback(null);
     try {
-      const res = await fetch('/api/crm/campaigns/sorriso/control', {
+      const res = await authFetch('/api/crm/campaigns/sorriso/control', {
         method: 'POST',
         headers: authHeaders,
         body: JSON.stringify({ action }),

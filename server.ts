@@ -24,6 +24,32 @@ import {
   getPatientTermsAcceptance,
   ensurePatientTermsAccepted,
 } from './server/patientTermsEngine';
+import {
+  STAFF_SESSION_COOKIE,
+  PATIENT_SESSION_COOKIE,
+  STAFF_SESSION_TTL_SECONDS,
+  PATIENT_SESSION_TTL_SECONDS,
+  PASSWORD_RESET_TTL_SECONDS,
+  STAFF_ADMIN_ROLES,
+  isScryptHash,
+  hashPasswordScrypt,
+  verifyPasswordWithUpgrade,
+  getConfiguredProvisionalPassword,
+  verifyOptionalAdminBootstrapPasscode,
+  createSignedSessionToken,
+  setSessionCookie,
+  clearSessionCookie,
+  extractStaffSession,
+  extractPatientSession,
+  verifyCsrfForCookieMutation,
+  requireStaffAuth,
+  requireStaffRoles,
+  createRateLimiter,
+  securityHeadersMiddleware,
+  isValidUuid,
+  isSafeEmailLookup,
+  type AuthenticatedRequest,
+} from './server/authSecurity';
 
 dotenv.config({ override: true });
 
@@ -58,6 +84,125 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const HOST = '0.0.0.0';
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(securityHeadersMiddleware);
+
+// Rate limiters para endpoints sensíveis de autenticação
+const staffLoginLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxAttempts: 15,
+  keyPrefix: 'staff-login',
+  message: 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.',
+});
+
+const passwordChangeLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxAttempts: 10,
+  keyPrefix: 'change-pass',
+  message: 'Muitas tentativas de alteração de senha. Aguarde alguns minutos.',
+});
+
+const webauthnLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxAttempts: 25,
+  keyPrefix: 'webauthn',
+  message: 'Muitas solicitações biométricas em sequência. Aguarde alguns instantes.',
+});
+
+const patientAuthLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxAttempts: 25,
+  keyPrefix: 'patient-auth',
+  message: 'Muitas tentativas de acesso ao portal. Aguarde alguns minutos e tente novamente.',
+});
+
+async function findUsuarioByIdOrEmail(identifier: string): Promise<any | null> {
+  const clean = String(identifier || '').trim();
+  if (!clean) return null;
+
+  if (isSafeEmailLookup(clean)) {
+    const { data } = await supabase
+      .from('usuarios')
+      .select('*')
+      .ilike('email', clean.toLowerCase())
+      .maybeSingle();
+    if (data) return data;
+  }
+
+  if (isValidUuid(clean)) {
+    const { data } = await supabase
+      .from('usuarios')
+      .select('*')
+      .eq('id', clean)
+      .maybeSingle();
+    if (data) return data;
+  }
+
+  // Fallback para IDs customizados seguros (somente alfanuméricos, hífen e underscore)
+  if (/^[a-zA-Z0-9_-]{3,128}$/.test(clean)) {
+    const { data } = await supabase
+      .from('usuarios')
+      .select('*')
+      .eq('id', clean)
+      .maybeSingle();
+    if (data) return data;
+  }
+
+  return null;
+}
+
+function issueStaffSession(
+  res: Response,
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    clinicId?: number;
+    allowedClinicIds?: number[];
+    dentist_id?: number | null;
+  },
+  options?: { mustChangePassword?: boolean }
+): string {
+  const mustChange = Boolean(options?.mustChangePassword);
+  const ttl = mustChange ? PASSWORD_RESET_TTL_SECONDS : STAFF_SESSION_TTL_SECONDS;
+  const token = createSignedSessionToken(
+    {
+      kind: 'staff',
+      userId: String(user.id),
+      email: String(user.email || '').toLowerCase(),
+      name: String(user.name || 'Profissional Bertuol'),
+      role: String(user.role || 'dentist'),
+      clinicId: Number(user.clinicId || 1),
+      allowedClinicIds: Array.isArray(user.allowedClinicIds) ? user.allowedClinicIds : [1],
+      dentistId: user.dentist_id ?? null,
+      mustChangePassword: mustChange,
+    },
+    ttl
+  );
+  setSessionCookie(res, STAFF_SESSION_COOKIE, token, ttl);
+  return token;
+}
+
+function issuePatientSession(
+  res: Response,
+  patient: { id?: string; phone: string; name: string; clinicId?: number }
+): string {
+  const token = createSignedSessionToken(
+    {
+      kind: 'patient',
+      patientId: String(patient.id || `pat_${patient.phone}`),
+      phone: String(patient.phone || ''),
+      name: String(patient.name || 'Paciente Bertuol'),
+      clinicId: Number(patient.clinicId || 1),
+    },
+    PATIENT_SESSION_TTL_SECONDS
+  );
+  setSessionCookie(res, PATIENT_SESSION_COOKIE, token, PATIENT_SESSION_TTL_SECONDS);
+  return token;
+}
 
 // Configuração de limites para upload local de imagens sem serviços externos
 app.use(express.json({ limit: '25mb' }));
@@ -233,19 +378,20 @@ app.get('/api/upload/images', async (_req: Request, res: Response) => {
 // INFRAESTRUTURA DE WEB PUSH NOTIFICATIONS (VAPID)
 // Notificações nativas no celular sem dependência de WhatsApp
 // ========================================================
-const VAPID_PUBLIC_KEY =
-  process.env.VAPID_PUBLIC_KEY ||
-  'BNkrzWGWMVVV-LiQ61eTQ7rDVn5ncbYw3aAPbQGlNBKNjmGd0gQb9BKZKxSST2t3ITCjcSnzSYNIONWct3-slrc';
-const VAPID_PRIVATE_KEY =
-  process.env.VAPID_PRIVATE_KEY || 'UhesbDa3dwFuAvhj0WIDL1W7PZDWWJ7cvWyZfkJONzM';
+const VAPID_PUBLIC_KEY = String(process.env.VAPID_PUBLIC_KEY || '').trim();
+const VAPID_PRIVATE_KEY = String(process.env.VAPID_PRIVATE_KEY || '').trim();
 const VAPID_SUBJECT =
   process.env.VAPID_SUBJECT || 'mailto:contato@bertuolodontologia.com.br';
 
-try {
-  webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
-  console.log('[Web Push] VAPID configurado com sucesso para Bertuol Odontologia.');
-} catch (err: any) {
-  console.warn('[Web Push] Aviso ao configurar VAPID:', err?.message);
+if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+  try {
+    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+    console.log('[Web Push] VAPID configurado com sucesso para Bertuol Odontologia.');
+  } catch (err: any) {
+    console.warn('[Web Push] Aviso ao configurar VAPID:', err?.message);
+  }
+} else {
+  console.warn('[Web Push] VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configuradas no ambiente; Web Push desativado até configuração.');
 }
 
 // Armazenamento persistente de inscrições Push (PushSubscription)
@@ -1287,8 +1433,9 @@ app.post('/api/access-logs', (req: Request, res: Response) => {
 });
 
 // System Users online multi-device endpoints directly via Supabase
-app.get('/api/system-users', async (_req: Request, res: Response) => {
+app.get('/api/system-users', requireStaffAuth(), async (_req: Request, res: Response) => {
   try {
+    const provisionalPassword = getConfiguredProvisionalPassword();
     const { data, error } = await supabase.from('usuarios').select('*').order('created_at', { ascending: false });
     if (error) {
       console.error('Supabase error loading usuarios:', error);
@@ -1315,7 +1462,7 @@ app.get('/api/system-users', async (_req: Request, res: Response) => {
         clinicId: 1,
         allowedClinicIds: isFavuca || isAvaliador ? [1, 2, 3] : [1],
         active: u.ativo ?? true,
-        mustChangePassword: !u.pin_hash || u.pin_hash === 'Bertuol@2026',
+        mustChangePassword: Boolean(u.must_change_password),
         createdAt: u.created_at,
       };
     });
@@ -1326,14 +1473,16 @@ app.get('/api/system-users', async (_req: Request, res: Response) => {
 });
 
 // CREATE / UPSERT User in Supabase
-app.post('/api/system-users', async (req: Request, res: Response) => {
+app.post('/api/system-users', requireStaffRoles(STAFF_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
+    const actor = (req as AuthenticatedRequest).staffSession;
     const incomingUser = req.body;
     if (!incomingUser || !incomingUser.email) {
       return res.status(400).json({ success: false, error: 'Dados do usuário inválidos. E-mail é obrigatório.' });
     }
 
-    const cleanEmail = incomingUser.email.trim().toLowerCase();
+    const cleanEmail = String(incomingUser.email).trim().toLowerCase();
+    const provisionalPassword = getConfiguredProvisionalPassword();
 
     // Check if user already exists to preserve pin_hash
     const { data: existing } = await supabase
@@ -1342,14 +1491,40 @@ app.post('/api/system-users', async (req: Request, res: Response) => {
       .ilike('email', cleanEmail)
       .maybeSingle();
 
-    const pinToSave =
-      incomingUser.password ||
-      incomingUser.initialPassword ||
-      incomingUser.pin_hash ||
-      existing?.pin_hash ||
-      'Bertuol@2026';
+    if (
+      existing &&
+      (existing.email === 'favuca.dias@gmail.com' || existing.role === 'admin_root') &&
+      actor?.role !== 'admin_root'
+    ) {
+      return res.status(403).json({
+        success: false,
+        error: 'Apenas o Superadmin Root pode alterar este perfil.',
+      });
+    }
+
+    const rawIncomingPassword = String(
+      incomingUser.password || incomingUser.initialPassword || ''
+    ).trim();
+
+    let pinToSave: string;
+    if (rawIncomingPassword) {
+      pinToSave = isScryptHash(rawIncomingPassword)
+        ? rawIncomingPassword
+        : hashPasswordScrypt(rawIncomingPassword);
+    } else if (existing?.pin_hash) {
+      pinToSave = existing.pin_hash;
+    } else {
+      pinToSave = hashPasswordScrypt(provisionalPassword);
+    }
 
     const normalizedIncomingRole = normalizeUserRole(incomingUser.role);
+    if (normalizedIncomingRole === 'admin_root' && actor?.role !== 'admin_root') {
+      return res.status(403).json({
+        success: false,
+        error: 'Apenas um Superadmin Root pode atribuir o perfil admin_root.',
+      });
+    }
+
     const payload: any = {
       nome: incomingUser.name || incomingUser.nome,
       email: cleanEmail,
@@ -1393,7 +1568,7 @@ app.post('/api/system-users', async (req: Request, res: Response) => {
         clinicId: 1,
         allowedClinicIds: [1],
         active: resultUser.ativo,
-        mustChangePassword: !resultUser.pin_hash || resultUser.pin_hash === 'Bertuol@2026',
+        mustChangePassword: !rawIncomingPassword && !existing,
       },
     });
   } catch (err: any) {
@@ -1403,22 +1578,49 @@ app.post('/api/system-users', async (req: Request, res: Response) => {
 });
 
 // UPDATE User in Supabase
-app.put('/api/system-users/:id', async (req: Request, res: Response) => {
+app.put('/api/system-users/:id', requireStaffRoles(STAFF_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
+    const actor = (req as AuthenticatedRequest).staffSession;
     const { id } = req.params;
     const incomingUser = req.body;
     if (!id || !incomingUser) {
       return res.status(400).json({ success: false, error: 'ID e dados de atualização são obrigatórios.' });
     }
 
+    const targetUser = await findUsuarioByIdOrEmail(id);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, error: 'Usuário não encontrado.' });
+    }
+
+    const isProtectedRoot =
+      targetUser.email === 'favuca.dias@gmail.com' || targetUser.role === 'admin_root';
+    if (isProtectedRoot && actor?.role !== 'admin_root') {
+      return res.status(403).json({
+        success: false,
+        error: 'Apenas o Superadmin Root pode editar este usuário.',
+      });
+    }
+
     const payload: any = {};
     if (incomingUser.name || incomingUser.nome) payload.nome = incomingUser.name || incomingUser.nome;
-    if (incomingUser.email) payload.email = incomingUser.email.trim().toLowerCase();
+    if (incomingUser.email) payload.email = String(incomingUser.email).trim().toLowerCase();
     if (incomingUser.phone !== undefined || incomingUser.telefone !== undefined) {
       payload.telefone = formatPhoneForDatabase(incomingUser.phone || incomingUser.telefone || '');
     }
     const normalizedUpdateRole = incomingUser.role ? normalizeUserRole(incomingUser.role) : null;
     if (normalizedUpdateRole) {
+      if (normalizedUpdateRole === 'admin_root' && actor?.role !== 'admin_root') {
+        return res.status(403).json({
+          success: false,
+          error: 'Apenas um Superadmin Root pode atribuir o perfil admin_root.',
+        });
+      }
+      if (isProtectedRoot && normalizedUpdateRole !== 'admin_root') {
+        return res.status(403).json({
+          success: false,
+          error: 'O Superadmin Root principal não pode ter seu perfil rebaixado.',
+        });
+      }
       payload.role = normalizedUpdateRole === 'receptionist' ? 'recepcao' : normalizedUpdateRole;
       if (normalizedUpdateRole === 'receptionist') {
         payload.dentista_id = null;
@@ -1428,16 +1630,26 @@ app.put('/api/system-users/:id', async (req: Request, res: Response) => {
       payload.dentista_id = incomingUser.dentist_id || incomingUser.dentista_id || null;
     }
     if (incomingUser.active !== undefined || incomingUser.ativo !== undefined) {
-      payload.ativo = incomingUser.active ?? incomingUser.ativo;
+      const nextActive = Boolean(incomingUser.active ?? incomingUser.ativo);
+      if (isProtectedRoot && !nextActive) {
+        return res.status(403).json({
+          success: false,
+          error: 'O Superadmin Root principal não pode ser desativado.',
+        });
+      }
+      payload.ativo = nextActive;
     }
-    if (incomingUser.password || incomingUser.pin_hash) {
-      payload.pin_hash = incomingUser.password || incomingUser.pin_hash;
+    const rawUpdatePassword = String(incomingUser.password || '').trim();
+    if (rawUpdatePassword) {
+      payload.pin_hash = isScryptHash(rawUpdatePassword)
+        ? rawUpdatePassword
+        : hashPasswordScrypt(rawUpdatePassword);
     }
 
     const { data, error } = await supabase
       .from('usuarios')
       .update(payload)
-      .or(`id.eq.${id},email.ilike.${id}`)
+      .eq('id', targetUser.id)
       .select()
       .maybeSingle();
 
@@ -1459,7 +1671,7 @@ app.put('/api/system-users/:id', async (req: Request, res: Response) => {
             clinicId: 1,
             allowedClinicIds: [1],
             active: data.ativo,
-            mustChangePassword: !data.pin_hash || data.pin_hash === 'Bertuol@2026',
+            mustChangePassword: !data.pin_hash,
           }
         : null,
     });
@@ -1470,28 +1682,27 @@ app.put('/api/system-users/:id', async (req: Request, res: Response) => {
 });
 
 // DELETE User from Supabase
-app.delete('/api/system-users/:id', async (req: Request, res: Response) => {
+app.delete('/api/system-users/:id', requireStaffRoles(STAFF_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     if (!id) {
       return res.status(400).json({ success: false, error: 'ID do usuário é obrigatório.' });
     }
 
-    // Protect Admin Root
-    const { data: targetUser } = await supabase
-      .from('usuarios')
-      .select('*')
-      .or(`id.eq.${id},email.ilike.${id}`)
-      .maybeSingle();
+    // Lookup safely without raw .or() interpolation
+    const targetUser = await findUsuarioByIdOrEmail(id);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, error: 'Usuário não encontrado.' });
+    }
 
-    if (targetUser && (targetUser.email === 'favuca.dias@gmail.com' || targetUser.role === 'admin_root')) {
+    if (targetUser.email === 'favuca.dias@gmail.com' || targetUser.role === 'admin_root') {
       return res.status(403).json({ success: false, error: 'O Superadmin Root principal não pode ser excluído.' });
     }
 
     const { error } = await supabase
       .from('usuarios')
       .delete()
-      .or(`id.eq.${id},email.ilike.${id}`);
+      .eq('id', targetUser.id);
 
     if (error) {
       return res.status(500).json({ success: false, error: error.message });
@@ -1505,14 +1716,10 @@ app.delete('/api/system-users/:id', async (req: Request, res: Response) => {
 });
 
 // TOGGLE Active Status in Supabase
-app.post('/api/system-users/:id/toggle', async (req: Request, res: Response) => {
+app.post('/api/system-users/:id/toggle', requireStaffRoles(STAFF_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { data: current } = await supabase
-      .from('usuarios')
-      .select('*')
-      .or(`id.eq.${id},email.ilike.${id}`)
-      .maybeSingle();
+    const current = await findUsuarioByIdOrEmail(id);
 
     if (!current) {
       return res.status(404).json({ success: false, error: 'Usuário não encontrado.' });
@@ -1642,12 +1849,82 @@ app.delete('/api/dentistas/:id', async (req: Request, res: Response) => {
   }
 });
 
-// Direct authentication endpoint using Supabase Auth (auth.users) & table fallback
-app.post('/api/login', async (req: Request, res: Response) => {
+// Verify active staff session (cookie HttpOnly ou Bearer em memória)
+app.get('/api/auth/me', async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
-    const term = (email || '').trim().toLowerCase();
-    const pass = (password || '').trim();
+    const extracted = extractStaffSession(req);
+    if (!extracted) {
+      return res.status(401).json({ authenticated: false, error: 'Sessão não autenticada.' });
+    }
+
+    const { session } = extracted;
+    const dbUser = await findUsuarioByIdOrEmail(session.userId || session.email);
+    if (dbUser && dbUser.ativo === false) {
+      clearSessionCookie(res, STAFF_SESSION_COOKIE);
+      return res.status(403).json({
+        authenticated: false,
+        error: 'Este usuário está inativo no sistema.',
+      });
+    }
+
+    const resolvedRole = dbUser ? normalizeUserRole(dbUser.role) : normalizeUserRole(session.role);
+    const isRootUser =
+      session.email === 'favuca.dias@gmail.com' ||
+      session.email === 'flavio.santiago.ti@outlook.com' ||
+      resolvedRole === 'admin_root';
+    const finalRole = isRootUser ? 'admin_root' : resolvedRole;
+    const isAvaliador =
+      session.email === 'suporte@flaviosantiago.com.br' ||
+      Boolean(dbUser?.nome && String(dbUser.nome).includes('Avaliador'));
+    const dentistId =
+      finalRole === 'receptionist'
+        ? null
+        : isAvaliador
+          ? 6036933394890752
+          : (dbUser?.dentista_id ?? session.dentistId ?? 5229563695136768);
+
+    const user = {
+      id: dbUser?.id || session.userId,
+      name: dbUser?.nome || session.name,
+      email: dbUser?.email || session.email,
+      phone: dbUser?.telefone || '',
+      role: finalRole,
+      dentist_id: dentistId,
+      clinicId: session.clinicId || 1,
+      receptionClinicId: finalRole === 'receptionist' ? (session.clinicId || 1) : undefined,
+      allowedClinicIds: finalRole === 'receptionist' ? [1] : (session.allowedClinicIds || [1, 2, 3]),
+      active: dbUser?.ativo ?? true,
+      mustChangePassword: Boolean(session.mustChangePassword),
+    };
+
+    const refreshedToken = issueStaffSession(res, user, {
+      mustChangePassword: Boolean(session.mustChangePassword),
+    });
+
+    return res.json({
+      authenticated: true,
+      user,
+      sessionToken: refreshedToken,
+      mustChangePassword: Boolean(session.mustChangePassword),
+    });
+  } catch (err: any) {
+    console.error('Error in /api/auth/me:', err);
+    return res.status(500).json({ authenticated: false, error: 'Erro ao verificar sessão.' });
+  }
+});
+
+// Logout staff session (clears HttpOnly cookie)
+app.post('/api/auth/logout', (_req: Request, res: Response) => {
+  clearSessionCookie(res, STAFF_SESSION_COOKIE);
+  return res.json({ success: true });
+});
+
+// Direct authentication endpoint using Supabase Auth (auth.users) & salted scrypt verification
+app.post('/api/login', staffLoginLimiter, async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body || {};
+    const term = String(email || '').trim().toLowerCase();
+    const pass = String(password || '').trim();
 
     if (!term || !pass) {
       return res.status(400).json({ success: false, error: 'Por favor, informe e-mail e senha.' });
@@ -1662,7 +1939,6 @@ app.post('/api/login', async (req: Request, res: Response) => {
 
       if (authData?.user && !authError) {
         const meta = authData.user.user_metadata || {};
-        // Also check public.usuarios so role/profile updates from UserManagementModal take precedence
         let dbProfile: any = null;
         try {
           const { data: profileRow } = await supabase
@@ -1672,6 +1948,13 @@ app.post('/api/login', async (req: Request, res: Response) => {
             .maybeSingle();
           dbProfile = profileRow;
         } catch {}
+
+        if (dbProfile && dbProfile.ativo === false) {
+          return res.status(403).json({
+            success: false,
+            error: 'Este usuário está inativo no sistema. Entre em contato com a administração da clínica.',
+          });
+        }
 
         const isAvaliador = term === 'suporte@flaviosantiago.com.br' || (meta.name && meta.name.includes('Avaliador'));
         const resolvedRole = normalizeUserRole(dbProfile?.role || meta.role || 'dentist');
@@ -1684,7 +1967,7 @@ app.post('/api/login', async (req: Request, res: Response) => {
         const user = {
           id: dbProfile?.id || authData.user.id,
           name: isAvaliador ? 'Avaliador Bertuol' : (dbProfile?.nome || meta.name || meta.display_name || 'Profissional Bertuol'),
-          email: authData.user.email,
+          email: authData.user.email || term,
           phone: dbProfile?.telefone || authData.user.phone || meta.phone || '(63) 98148-7023',
           role: resolvedRole,
           dentist_id: dentistId,
@@ -1695,12 +1978,11 @@ app.post('/api/login', async (req: Request, res: Response) => {
           mustChangePassword: false,
         };
 
-        // Log access in background
         try {
           const logs = readAccessLogs();
           logs.push({
             id: `log_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-            usuario_id: authData.user.id,
+            usuario_id: user.id,
             name: user.name,
             email: user.email,
             role: user.role,
@@ -1712,10 +1994,12 @@ app.post('/api/login', async (req: Request, res: Response) => {
           console.warn('Logging error:', e);
         }
 
+        const sessionToken = issueStaffSession(res, user, { mustChangePassword: false });
+
         return res.json({
           success: true,
           user,
-          session: authData.session,
+          sessionToken,
           mustChangePassword: false,
         });
       }
@@ -1723,7 +2007,7 @@ app.post('/api/login', async (req: Request, res: Response) => {
       console.warn('Supabase auth attempt error:', authErr);
     }
 
-    // 2. Secondary: Check public.usuarios table
+    // 2. Secondary: Verify against public.usuarios with salted scrypt (with transparent migration)
     const { data: dbUser, error } = await supabase
       .from('usuarios')
       .select('*')
@@ -1742,30 +2026,29 @@ app.post('/api/login', async (req: Request, res: Response) => {
         });
       }
 
-      const isExactPin = dbUser.pin_hash && dbUser.pin_hash === pass;
-      const isAvaliadorPass = (term === 'suporte@flaviosantiago.com.br' || term.includes('flaviosantiago')) && (pass === 'Favuca@1970');
-      const isAdminRootPass = (term === 'favuca.dias@gmail.com' || dbUser.role === 'admin_root') && (pass === 'root' || pass === 'Favuca@1970');
-      const isProvisional = pass === 'Bertuol@2026' || pass === '123456' || pass === '1234' || true;
+      const isRootUser =
+        term === 'favuca.dias@gmail.com' ||
+        term === 'flavio.santiago.ti@outlook.com' ||
+        dbUser.role === 'admin_root';
 
-      const isValid = isExactPin || isAvaliadorPass || isAdminRootPass || isProvisional;
+      const verification = verifyPasswordWithUpgrade(pass, dbUser.pin_hash);
+      const isBootstrapMatch = isRootUser && verifyOptionalAdminBootstrapPasscode(pass);
 
-      if (isValid) {
-        const isDefinitive = isAvaliadorPass || isAdminRootPass || (isExactPin && dbUser.pin_hash !== 'Bertuol@2026');
-
-        if (isAvaliadorPass && dbUser.pin_hash !== 'Favuca@1970') {
-          await supabase
-            .from('usuarios')
-            .update({ pin_hash: 'Favuca@1970' })
-            .eq('id', dbUser.id);
+      if (verification.valid || isBootstrapMatch) {
+        // Transparent migration: upgrade legacy plaintext pin_hash to salted scrypt on successful login
+        if (verification.needsUpgrade) {
+          try {
+            const upgradedHash = hashPasswordScrypt(pass);
+            await supabase
+              .from('usuarios')
+              .update({ pin_hash: upgradedHash })
+              .eq('id', dbUser.id);
+          } catch (upgradeErr) {
+            console.warn('Aviso: falha ao migrar hash de senha do usuário:', upgradeErr);
+          }
         }
 
-        const mustChange = false;
-
-        const isRootUser =
-          term === 'favuca.dias@gmail.com' ||
-          term === 'flavio.santiago.ti@outlook.com' ||
-          term.includes('flavio.santiago') ||
-          dbUser.role === 'admin_root';
+        const mustChange = Boolean(dbUser.must_change_password);
 
         const isAvaliador = term === 'suporte@flaviosantiago.com.br' || (dbUser.nome && dbUser.nome.includes('Avaliador'));
         const resolvedRole = isRootUser ? 'admin_root' : normalizeUserRole(dbUser.role);
@@ -1777,12 +2060,12 @@ app.post('/api/login', async (req: Request, res: Response) => {
               : (dbUser.dentista_id || 5229563695136768);
 
         const user = {
-          id: dbUser.id || 'usr_flavio_root',
+          id: dbUser.id,
           name: isRootUser
-            ? 'Flavio Santiago (Admin Root)'
+            ? (dbUser.nome || 'Admin Root')
             : isAvaliador
-            ? 'Avaliador Bertuol'
-            : dbUser.nome || 'Profissional Bertuol',
+              ? 'Avaliador Bertuol'
+              : dbUser.nome || 'Profissional Bertuol',
           email: dbUser.email,
           phone: dbUser.telefone || '(63) 98148-7023',
           role: resolvedRole,
@@ -1791,10 +2074,9 @@ app.post('/api/login', async (req: Request, res: Response) => {
           receptionClinicId: resolvedRole === 'receptionist' ? 1 : undefined,
           allowedClinicIds: resolvedRole === 'receptionist' ? [1] : [1, 2, 3],
           active: true,
-          mustChangePassword: false,
+          mustChangePassword: mustChange,
         };
 
-        // Log access in background
         try {
           const logs = readAccessLogs();
           logs.push({
@@ -1811,149 +2093,20 @@ app.post('/api/login', async (req: Request, res: Response) => {
           console.warn('Logging error:', e);
         }
 
+        const sessionToken = issueStaffSession(res, user, { mustChangePassword: mustChange });
+
         return res.json({
           success: true,
           user,
-          mustChangePassword: false,
+          sessionToken,
+          mustChangePassword: mustChange,
         });
       }
     }
 
-    // 3. Built-in Fallback for official dentists & staff accounts
-    const BUILTIN_SYSTEM_USERS: Record<string, any> = {
-      'flavio.santiago.ti@outlook.com': {
-        id: 'usr_flavio_ti',
-        name: 'Flavio Santiago (Admin Root)',
-        email: 'flavio.santiago.ti@outlook.com',
-        phone: '(63) 98148-7023',
-        role: 'admin_root',
-        clinicId: 1,
-        allowedClinicIds: [1, 2, 3],
-        active: true,
-        mustChangePassword: false,
-      },
-      'favuca.dias@gmail.com': {
-        id: 'usr_favuca_root',
-        name: 'Favuca Dias (Admin Root)',
-        email: 'favuca.dias@gmail.com',
-        phone: '(63) 98148-7023',
-        role: 'admin_root',
-        clinicId: 1,
-        allowedClinicIds: [1, 2, 3],
-        active: true,
-        mustChangePassword: false,
-      },
-      'paulo@bertuolodontologia.com.br': {
-        id: 'usr_dr_paulo',
-        name: 'Dr. Paulo Bertuol',
-        email: 'paulo@bertuolodontologia.com.br',
-        phone: '(63) 98148-7023',
-        role: 'dentist',
-        dentist_id: 5229563695136768,
-        clinicId: 1,
-        allowedClinicIds: [1, 2, 3],
-        active: true,
-        mustChangePassword: false,
-      },
-      'mariana@bertuolodontologia.com.br': {
-        id: 'usr_dra_mariana',
-        name: 'Dra. Mariana Costa',
-        email: 'mariana@bertuolodontologia.com.br',
-        phone: '(63) 98412-3000',
-        role: 'dentist',
-        dentist_id: 6036933394890752,
-        clinicId: 1,
-        allowedClinicIds: [1, 2],
-        active: true,
-        mustChangePassword: false,
-      },
-      'juceline@bertuolodontologia.com.br': {
-        id: 'usr_dra_juceline',
-        name: 'Dra. Juceline Palmas',
-        email: 'juceline@bertuolodontologia.com.br',
-        phone: '(63) 99247-4826',
-        role: 'dentist',
-        dentist_id: 4715910723076096,
-        clinicId: 1,
-        allowedClinicIds: [1],
-        active: true,
-        mustChangePassword: false,
-      },
-      'claudio@bertuolodontologia.com.br': {
-        id: 'usr_dr_claudio',
-        name: 'Dr. Claudio Borba',
-        email: 'claudio@bertuolodontologia.com.br',
-        phone: '(63) 98148-7023',
-        role: 'dentist',
-        dentist_id: 5229563695136768,
-        clinicId: 1,
-        allowedClinicIds: [1, 2],
-        active: true,
-        mustChangePassword: false,
-      },
-      'ari@bertuolodontologia.com.br': {
-        id: 'usr_dr_ari',
-        name: 'Dr. Ari Bertuol',
-        email: 'ari@bertuolodontologia.com.br',
-        phone: '(63) 99234-9680',
-        role: 'dentist',
-        dentist_id: 6177152107544576,
-        clinicId: 1,
-        allowedClinicIds: [1, 3],
-        active: true,
-        mustChangePassword: false,
-      },
-      'recepcao.palmas@bertuolodontologia.com.br': {
-        id: 'usr_recepcao_palmas',
-        name: 'Recepção e Triagem (Palmas)',
-        email: 'recepcao.palmas@bertuolodontologia.com.br',
-        phone: '(63) 3215-4000',
-        role: 'receptionist',
-        clinicId: 1,
-        allowedClinicIds: [1],
-        active: true,
-        mustChangePassword: false,
-      },
-      'recepcao@bertuolodontologia.com.br': {
-        id: 'usr_recepcao_palmas',
-        name: 'Recepção e Triagem (Palmas)',
-        email: 'recepcao@bertuolodontologia.com.br',
-        phone: '(63) 3215-4000',
-        role: 'receptionist',
-        clinicId: 1,
-        allowedClinicIds: [1],
-        active: true,
-        mustChangePassword: false,
-      },
-      'atendente@bertuolodontologia.com.br': {
-        id: 'usr_atendente_geral',
-        name: 'Atendente Bertuol (Recepção)',
-        email: 'atendente@bertuolodontologia.com.br',
-        phone: '(63) 3215-4000',
-        role: 'receptionist',
-        clinicId: 1,
-        allowedClinicIds: [1, 2, 3],
-        active: true,
-        mustChangePassword: false,
-      },
-    };
-
-    const matchedBuiltinKey = Object.keys(BUILTIN_SYSTEM_USERS).find(
-      (k) => k === term || term.includes(k.split('@')[0])
-    );
-
-    if (matchedBuiltinKey) {
-      const builtinUser = BUILTIN_SYSTEM_USERS[matchedBuiltinKey];
-      return res.json({
-        success: true,
-        user: builtinUser,
-        mustChangePassword: false,
-      });
-    }
-
     return res.status(401).json({
       success: false,
-      error: 'Senha incorreta ou e-mail não encontrado. Verifique os dados e tente novamente.',
+      error: 'E-mail ou senha incorretos. Verifique os dados e tente novamente.',
     });
   } catch (err: any) {
     console.error('Login error:', err);
@@ -1961,44 +2114,119 @@ app.post('/api/login', async (req: Request, res: Response) => {
   }
 });
 
-// Direct change-password endpoint updating pin_hash directly in Supabase
-app.post('/api/change-password', async (req: Request, res: Response) => {
-  try {
-    const { userId, newPassword } = req.body;
-    if (!userId || !newPassword || newPassword.trim().length < 6) {
-      return res.status(400).json({ success: false, error: 'A nova senha deve possuir no mínimo 6 caracteres.' });
+// Authenticated change-password endpoint updating salted scrypt pin_hash in Supabase
+app.post(
+  '/api/change-password',
+  passwordChangeLimiter,
+  requireStaffAuth({ allowPasswordResetOnly: true }),
+  async (req: Request, res: Response) => {
+    try {
+      const actor = (req as AuthenticatedRequest).staffSession!;
+      const { userId, currentPassword, newPassword } = req.body || {};
+      const trimmedNewPass = String(newPassword || '').trim();
+
+      if (trimmedNewPass.length < 6) {
+        return res.status(400).json({
+          success: false,
+          error: 'A nova senha deve possuir no mínimo 6 caracteres.',
+        });
+      }
+
+      const requestedTarget = String(userId || actor.userId).trim();
+      const targetUser = await findUsuarioByIdOrEmail(requestedTarget);
+      if (!targetUser) {
+        return res.status(404).json({ success: false, error: 'Usuário não encontrado.' });
+      }
+
+      const isSelf =
+        String(targetUser.id) === String(actor.userId) ||
+        String(targetUser.email || '').toLowerCase() === String(actor.email || '').toLowerCase();
+      const isActorAdmin = STAFF_ADMIN_ROLES.has(String(actor.role || '').toLowerCase());
+
+      if (!isSelf && !isActorAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: 'Você só pode alterar a sua própria senha.',
+        });
+      }
+
+      if (
+        !isSelf &&
+        (targetUser.email === 'favuca.dias@gmail.com' || targetUser.role === 'admin_root') &&
+        actor.role !== 'admin_root'
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: 'Apenas o Superadmin Root pode alterar a senha deste usuário.',
+        });
+      }
+
+      // If user is changing their own password outside a forced first-access reset, verify currentPassword
+      if (isSelf && !actor.mustChangePassword) {
+        const trimmedCurrent = String(currentPassword || '').trim();
+        if (!trimmedCurrent) {
+          return res.status(400).json({
+            success: false,
+            error: 'Informe sua senha atual para confirmar a alteração.',
+          });
+        }
+        const currentCheck = verifyPasswordWithUpgrade(trimmedCurrent, targetUser.pin_hash);
+        if (!currentCheck.valid) {
+          return res.status(401).json({
+            success: false,
+            error: 'A senha atual informada está incorreta.',
+          });
+        }
+      }
+
+      const hashedNewPassword = hashPasswordScrypt(trimmedNewPass);
+
+      const { data: updated, error } = await supabase
+        .from('usuarios')
+        .update({ pin_hash: hashedNewPassword })
+        .eq('id', targetUser.id)
+        .select()
+        .maybeSingle();
+
+      if (error) {
+        console.error('Error updating pin_hash in Supabase:', error);
+        return res.status(500).json({ success: false, error: 'Erro ao salvar nova senha no banco de dados.' });
+      }
+
+      let refreshedSessionToken: string | undefined;
+      if (isSelf) {
+        refreshedSessionToken = issueStaffSession(
+          res,
+          {
+            id: updated?.id || targetUser.id,
+            email: updated?.email || targetUser.email,
+            name: updated?.nome || actor.name,
+            role: actor.role,
+            clinicId: actor.clinicId,
+            allowedClinicIds: actor.allowedClinicIds,
+            dentist_id: actor.dentistId,
+          },
+          { mustChangePassword: false }
+        );
+      }
+
+      return res.json({
+        success: true,
+        sessionToken: refreshedSessionToken,
+        user: {
+          id: updated?.id || targetUser.id,
+          email: updated?.email || targetUser.email,
+          mustChangePassword: false,
+        },
+      });
+    } catch (err: any) {
+      console.error('Change password exception:', err);
+      return res.status(500).json({ success: false, error: 'Erro interno ao alterar senha.' });
     }
-
-    const trimmedPass = newPassword.trim();
-
-    // Update in Supabase
-    const { data: updated, error } = await supabase
-      .from('usuarios')
-      .update({ pin_hash: trimmedPass })
-      .or(`id.eq.${userId},email.ilike.${userId}`)
-      .select()
-      .maybeSingle();
-
-    if (error) {
-      console.error('Error updating pin_hash in Supabase:', error);
-      return res.status(500).json({ success: false, error: 'Erro ao salvar nova senha no banco de dados.' });
-    }
-
-    return res.json({
-      success: true,
-      user: {
-        id: updated?.id || userId,
-        email: updated?.email || userId,
-        mustChangePassword: false,
-      },
-    });
-  } catch (err: any) {
-    console.error('Change password exception:', err);
-    return res.status(500).json({ success: false, error: 'Erro interno ao alterar senha.' });
   }
-});
+);
 
-app.post('/api/system-users/batch', async (_req: Request, res: Response) => {
+app.post('/api/system-users/batch', requireStaffRoles(STAFF_ADMIN_ROLES), async (_req: Request, res: Response) => {
   // Passwords and users are managed directly in Supabase; do not overwrite pin_hash
   return res.json({ success: true });
 });
@@ -2072,37 +2300,48 @@ const getRpID = (req: Request): string => {
 
 const getExpectedOrigins = (req: Request): string[] => {
   const origins = new Set<string>();
-  if (req.headers.origin) {
-    origins.add(req.headers.origin as string);
+  // Allow only trusted server-derived origins & explicit configured domains (never blindly trust req.headers.origin)
+  const proto = String((req.headers['x-forwarded-proto'] as string) || req.protocol || 'https')
+    .split(',')[0]
+    .trim();
+  const host = String((req.headers['x-forwarded-host'] as string) || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  if (host && /^[a-zA-Z0-9.-]+(:\d+)?$/.test(host)) {
+    origins.add(`${proto}://${host}`);
+    if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) {
+      origins.add(`http://${host}`);
+    } else {
+      origins.add(`https://${host}`);
+    }
   }
-  const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol || 'http';
-  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || 'localhost:3000';
-  const cleanHost = host.split(',')[0].trim();
-  origins.add(`${proto}://${cleanHost}`);
-  origins.add(`https://${cleanHost}`);
-  origins.add(`http://${cleanHost}`);
   origins.add('https://bertuolflow.app-bertuol.tech');
   if (process.env.OFFICIAL_APP_URL && process.env.OFFICIAL_APP_URL !== 'MY_APP_URL') {
     origins.add(process.env.OFFICIAL_APP_URL.replace(/\/+$/, ''));
   }
+  if (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL') {
+    origins.add(process.env.APP_URL.replace(/\/+$/, ''));
+  }
   origins.add('https://ais-dev-azxs3f6wa2xqxtogd4sk3s-21827226279.us-east5.run.app');
   origins.add('https://ais-pre-azxs3f6wa2xqxtogd4sk3s-21827226279.us-east5.run.app');
-  origins.add('http://localhost:3000');
-  origins.add('http://localhost:5173');
+  if (process.env.NODE_ENV !== 'production') {
+    origins.add('http://localhost:3000');
+    origins.add('http://localhost:5173');
+  }
   return Array.from(origins);
 };
 
-// 1. POST /api/auth/webauthn/register/options
-app.post('/api/auth/webauthn/register/options', async (req: Request, res: Response) => {
+// 1. POST /api/auth/webauthn/register/options (strictly bound to authenticated staff session)
+app.post('/api/auth/webauthn/register/options', webauthnLimiter, requireStaffAuth(), async (req: Request, res: Response) => {
   try {
-    const { userId, userEmail, userName } = req.body;
-    if (!userId || !userEmail) {
-      return res.status(400).json({ success: false, error: 'Identificação do usuário é obrigatória.' });
-    }
+    const session = (req as AuthenticatedRequest).staffSession!;
+    const userId = String(session.userId);
+    const userEmail = String(session.email);
+    const userName = String(session.name || userEmail);
 
     const creds = readWebAuthnCredentials();
     const userCreds = creds.filter(
-      (c) => c.userId === String(userId) || c.userEmail.toLowerCase() === userEmail.toLowerCase()
+      (c) => c.userId === userId || c.userEmail.toLowerCase() === userEmail.toLowerCase()
     );
 
     const rpID = getRpID(req);
@@ -2110,8 +2349,8 @@ app.post('/api/auth/webauthn/register/options', async (req: Request, res: Respon
       rpName: 'Bertuol Odontologia Avançada',
       rpID,
       userName: userEmail,
-      userID: new TextEncoder().encode(String(userId)),
-      userDisplayName: userName || userEmail,
+      userID: new TextEncoder().encode(userId),
+      userDisplayName: userName,
       attestationType: 'none',
       authenticatorSelection: {
         residentKey: 'preferred',
@@ -2125,7 +2364,7 @@ app.post('/api/auth/webauthn/register/options', async (req: Request, res: Respon
 
     activeWebAuthnChallenges.set(options.challenge, {
       challenge: options.challenge,
-      userId: String(userId),
+      userId,
       userEmail,
       createdAt: Date.now(),
     });
@@ -2137,11 +2376,13 @@ app.post('/api/auth/webauthn/register/options', async (req: Request, res: Respon
   }
 });
 
-// 2. POST /api/auth/webauthn/register/verify
-app.post('/api/auth/webauthn/register/verify', async (req: Request, res: Response) => {
+// 2. POST /api/auth/webauthn/register/verify (strictly bound to authenticated staff session)
+app.post('/api/auth/webauthn/register/verify', webauthnLimiter, requireStaffAuth(), async (req: Request, res: Response) => {
   try {
-    const { userId, deviceName, response: regResponse } = req.body;
-    if (!userId || !regResponse) {
+    const session = (req as AuthenticatedRequest).staffSession!;
+    const userId = String(session.userId);
+    const { deviceName, response: regResponse } = req.body || {};
+    if (!regResponse) {
       return res.status(400).json({ success: false, error: 'Dados de registro biométrico incompletos.' });
     }
 
@@ -2151,7 +2392,8 @@ app.post('/api/auth/webauthn/register/verify', async (req: Request, res: Respons
     const verification = await verifyRegistrationResponse({
       response: regResponse as RegistrationResponseJSON,
       expectedChallenge: (challenge: string) => {
-        return activeWebAuthnChallenges.has(challenge);
+        const stored = activeWebAuthnChallenges.get(challenge);
+        return Boolean(stored && stored.userId === userId);
       },
       expectedOrigin: expectedOrigins,
       expectedRPID: rpID,
@@ -2171,29 +2413,24 @@ app.post('/api/auth/webauthn/register/verify', async (req: Request, res: Respons
         }
       } catch {}
 
-      // Fetch user details to save alongside credential
-      let userEmail = 'usuario@bertuolodontologia.com.br';
-      let userName = 'Profissional Bertuol';
+      let userEmail = session.email;
+      let userName = session.name || 'Profissional Bertuol';
       try {
-        const { data: dbUser } = await supabase
-          .from('usuarios')
-          .select('email, nome')
-          .eq('id', userId)
-          .maybeSingle();
+        const dbUser = await findUsuarioByIdOrEmail(userId);
         if (dbUser) {
-          userEmail = dbUser.email;
-          userName = dbUser.nome;
+          userEmail = dbUser.email || userEmail;
+          userName = dbUser.nome || userName;
         }
       } catch {}
 
       const newCred: WebAuthnStoredCredential = {
         id: credential.id,
-        userId: String(userId),
+        userId,
         userEmail,
         userName,
         publicKey: Buffer.from(credential.publicKey).toString('base64url'),
         counter: credential.counter,
-        deviceName: deviceName || 'Meu Dispositivo',
+        deviceName: String(deviceName || 'Meu Dispositivo').slice(0, 80),
         deviceType: credentialDeviceType,
         backedUp: credentialBackedUp,
         transports: credential.transports,
@@ -2205,7 +2442,6 @@ app.post('/api/auth/webauthn/register/verify', async (req: Request, res: Respons
       currentCreds.push(newCred);
       saveWebAuthnCredentials(currentCreds);
 
-      // Async attempt to mirror in Supabase webauthn_credentials if table exists
       try {
         await supabase.from('webauthn_credentials').upsert({
           id: newCred.id,
@@ -2233,9 +2469,9 @@ app.post('/api/auth/webauthn/register/verify', async (req: Request, res: Respons
 });
 
 // 3. POST /api/auth/webauthn/login/options
-app.post('/api/auth/webauthn/login/options', async (req: Request, res: Response) => {
+app.post('/api/auth/webauthn/login/options', webauthnLimiter, async (req: Request, res: Response) => {
   try {
-    const { email } = req.body;
+    const { email } = req.body || {};
     const rpID = getRpID(req);
     const creds = readWebAuthnCredentials();
 
@@ -2270,9 +2506,9 @@ app.post('/api/auth/webauthn/login/options', async (req: Request, res: Response)
 });
 
 // 4. POST /api/auth/webauthn/login/verify
-app.post('/api/auth/webauthn/login/verify', async (req: Request, res: Response) => {
+app.post('/api/auth/webauthn/login/verify', webauthnLimiter, async (req: Request, res: Response) => {
   try {
-    const { response: authResponse } = req.body;
+    const { response: authResponse } = req.body || {};
     if (!authResponse || !authResponse.id) {
       return res.status(400).json({ success: false, error: 'Resposta de autenticação não fornecida.' });
     }
@@ -2307,12 +2543,10 @@ app.post('/api/auth/webauthn/login/verify', async (req: Request, res: Response) 
     });
 
     if (verification.verified) {
-      // Update counter and lastUsedAt
       storedCred.counter = verification.authenticationInfo.newCounter;
       storedCred.lastUsedAt = new Date().toISOString();
       saveWebAuthnCredentials(creds);
 
-      // Async update in Supabase if table exists
       try {
         await supabase
           .from('webauthn_credentials')
@@ -2323,7 +2557,6 @@ app.post('/api/auth/webauthn/login/verify', async (req: Request, res: Response) 
           .eq('id', storedCred.id);
       } catch {}
 
-      // Clean challenge
       try {
         const clientDataJSON = JSON.parse(
           Buffer.from(authResponse.response.clientDataJSON, 'base64url').toString('utf-8')
@@ -2333,16 +2566,20 @@ app.post('/api/auth/webauthn/login/verify', async (req: Request, res: Response) 
         }
       } catch {}
 
-      // Resolve full user object
       let user: any = null;
       try {
-        const { data: dbUser } = await supabase
-          .from('usuarios')
-          .select('*')
-          .or(`id.eq.${storedCred.userId},email.ilike.${storedCred.userEmail}`)
-          .maybeSingle();
+        const dbUser =
+          (await findUsuarioByIdOrEmail(storedCred.userId)) ||
+          (await findUsuarioByIdOrEmail(storedCred.userEmail));
 
         if (dbUser) {
+          if (dbUser.ativo === false) {
+            return res.status(403).json({
+              success: false,
+              error: 'Este usuário está inativo no sistema. Entre em contato com a administração.',
+            });
+          }
+
           const isAvaliador =
             storedCred.userEmail === 'suporte@flaviosantiago.com.br' ||
             (dbUser.nome && dbUser.nome.includes('Avaliador'));
@@ -2371,22 +2608,12 @@ app.post('/api/auth/webauthn/login/verify', async (req: Request, res: Response) 
       } catch {}
 
       if (!user) {
-        // Fallback user representation from stored credential
-        const isFavuca = storedCred.userEmail === 'favuca.dias@gmail.com';
-        user = {
-          id: storedCred.userId,
-          name: storedCred.userName,
-          email: storedCred.userEmail,
-          role: isFavuca ? 'admin_root' : 'dentist',
-          dentist_id: 5229563695136768,
-          clinicId: 1,
-          allowedClinicIds: [1, 2, 3],
-          active: true,
-          mustChangePassword: false,
-        };
+        return res.status(401).json({
+          success: false,
+          error: 'Conta vinculada à biometria não localizada no sistema.',
+        });
       }
 
-      // Log access
       try {
         const logs = readAccessLogs();
         logs.push({
@@ -2403,11 +2630,14 @@ app.post('/api/auth/webauthn/login/verify', async (req: Request, res: Response) 
         console.warn('Logging error on WebAuthn login:', e);
       }
 
+      const sessionToken = issueStaffSession(res, user, { mustChangePassword: false });
+
       console.log(`[WebAuthn] Login bem-sucedido via biometria: ${user.name} (${user.email}) em "${storedCred.deviceName}"`);
       return res.json({
         success: true,
         verified: true,
         user,
+        sessionToken,
       });
     }
 
@@ -2418,15 +2648,23 @@ app.post('/api/auth/webauthn/login/verify', async (req: Request, res: Response) 
   }
 });
 
-// 5. GET /api/auth/webauthn/devices
-app.get('/api/auth/webauthn/devices', (req: Request, res: Response) => {
+// 5. GET /api/auth/webauthn/devices (authenticated staff: self or admin)
+app.get('/api/auth/webauthn/devices', requireStaffAuth(), (req: Request, res: Response) => {
   try {
-    const { userId } = req.query;
+    const session = (req as AuthenticatedRequest).staffSession!;
+    const isAdmin = STAFF_ADMIN_ROLES.has(String(session.role || '').toLowerCase());
+    const requestedUserId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
     const creds = readWebAuthnCredentials();
 
     let filtered = creds;
-    if (userId && typeof userId === 'string') {
-      filtered = creds.filter((c) => c.userId === userId || c.userEmail.toLowerCase() === userId.toLowerCase());
+    if (isAdmin && requestedUserId) {
+      filtered = creds.filter(
+        (c) => c.userId === requestedUserId || c.userEmail.toLowerCase() === requestedUserId.toLowerCase()
+      );
+    } else if (!isAdmin) {
+      filtered = creds.filter(
+        (c) => c.userId === session.userId || c.userEmail.toLowerCase() === session.email.toLowerCase()
+      );
     }
 
     const devices = filtered.map((c) => ({
@@ -2447,15 +2685,33 @@ app.get('/api/auth/webauthn/devices', (req: Request, res: Response) => {
   }
 });
 
-// 6. DELETE /api/auth/webauthn/devices/:id
-app.delete('/api/auth/webauthn/devices/:id', (req: Request, res: Response) => {
+// 6. DELETE /api/auth/webauthn/devices/:id (authenticated staff: owner or admin)
+app.delete('/api/auth/webauthn/devices/:id', requireStaffAuth(), (req: Request, res: Response) => {
   try {
+    const session = (req as AuthenticatedRequest).staffSession!;
+    const isAdmin = STAFF_ADMIN_ROLES.has(String(session.role || '').toLowerCase());
     const { id } = req.params;
     const creds = readWebAuthnCredentials();
+    const target = creds.find((c) => c.id === id);
+
+    if (!target) {
+      return res.status(404).json({ success: false, error: 'Dispositivo biométrico não encontrado.' });
+    }
+
+    const isOwner =
+      target.userId === session.userId ||
+      target.userEmail.toLowerCase() === session.email.toLowerCase();
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({
+        success: false,
+        error: 'Você não tem permissão para revogar o dispositivo de outro usuário.',
+      });
+    }
+
     const updated = creds.filter((c) => c.id !== id);
     saveWebAuthnCredentials(updated);
 
-    // Also remove from Supabase if table exists
     try {
       supabase.from('webauthn_credentials').delete().eq('id', id);
     } catch {}
@@ -5722,22 +5978,46 @@ function sanitizePhone(raw: string): string {
   return (raw || '').replace(/\D/g, '');
 }
 
-// 1. Validar ou Iniciar Sessão do Paciente (Link Mágico)
-app.post('/api/patient/auth/session', async (req: Request, res: Response) => {
+// 1. Validar sessão existente do Paciente (não emite sessão para telefones arbitrários sem autenticação)
+app.post('/api/patient/auth/session', patientAuthLimiter, async (req: Request, res: Response) => {
   try {
-    const { phone, appointmentId, name } = req.body;
-    const cleanPhone = sanitizePhone(phone);
-    if (!cleanPhone && !appointmentId) {
-      return res.status(400).json({ error: 'Telefone ou ID da consulta é obrigatório.' });
+    const existingPatient = extractPatientSession(req);
+    const existingStaff = extractStaffSession(req);
+
+    if (!existingPatient && !existingStaff) {
+      return res.status(401).json({
+        success: false,
+        error: 'Autenticação necessária. Entre com seu celular e senha ou link de ativação.',
+      });
     }
 
-    const patientName = name || 'Paciente Bertuol';
-    const token = Buffer.from(`${cleanPhone || appointmentId}_${Date.now()}`).toString('base64url');
+    const cleanPhone = existingPatient
+      ? sanitizePhone(existingPatient.session.phone)
+      : sanitizePhone(req.body?.phone || '');
+    const patientName = existingPatient
+      ? existingPatient.session.name
+      : String(req.body?.name || 'Paciente Bertuol');
+    const patientId = existingPatient
+      ? existingPatient.session.patientId
+      : `pat_${cleanPhone}`;
+    const clinicId = existingPatient
+      ? existingPatient.session.clinicId
+      : Number(req.body?.clinicId || 1);
 
-    // Inicializa pontos se for o primeiro acesso
+    if (!cleanPhone) {
+      return res.status(400).json({ error: 'Telefone do paciente é obrigatório.' });
+    }
+
+    const token = issuePatientSession(res, {
+      id: patientId,
+      phone: cleanPhone,
+      name: patientName,
+      clinicId,
+    });
+
     if (!memoryPoints[cleanPhone]) {
       memoryPoints[cleanPhone] = {
-        points: 30, // Bônus de boas-vindas
+        points: 30,
         history: [
           {
             id: `pt_${Date.now()}`,
@@ -5751,7 +6031,10 @@ app.post('/api/patient/auth/session', async (req: Request, res: Response) => {
       };
     }
 
-    const termsStatus = await getPatientTermsAcceptance(supabase, { phone: cleanPhone });
+    const termsStatus = await getPatientTermsAcceptance(supabase, {
+      phone: cleanPhone,
+      patientId,
+    });
 
     return res.json({
       success: true,
@@ -5766,6 +6049,43 @@ app.post('/api/patient/auth/session', async (req: Request, res: Response) => {
   } catch (error: any) {
     return res.status(500).json({ error: error?.message });
   }
+});
+
+// Verificar sessão ativa do Paciente
+app.get('/api/patient/auth/me', async (req: Request, res: Response) => {
+  const extracted = extractPatientSession(req);
+  if (!extracted) {
+    return res.status(401).json({ authenticated: false });
+  }
+  const { session } = extracted;
+  const termsStatus = await getPatientTermsAcceptance(supabase, {
+    phone: session.phone,
+    patientId: session.patientId,
+  });
+  const token = issuePatientSession(res, {
+    id: session.patientId,
+    phone: session.phone,
+    name: session.name,
+    clinicId: session.clinicId,
+  });
+  return res.json({
+    authenticated: true,
+    token,
+    patient: {
+      id: session.patientId,
+      name: session.name,
+      phone: session.phone,
+      clinicId: session.clinicId,
+    },
+    termsAccepted: termsStatus.accepted,
+    termsRequiredVersion: termsStatus.requiredVersion,
+    termsAcceptance: termsStatus.acceptance,
+  });
+});
+
+app.post('/api/patient/auth/logout', (_req: Request, res: Response) => {
+  clearSessionCookie(res, PATIENT_SESSION_COOKIE);
+  return res.json({ success: true });
 });
 
 interface StoredPatientCredential {
@@ -5830,7 +6150,7 @@ function findStoredPatientCredential(digits: string): StoredPatientCredential | 
 }
 
 // 1b. Autenticação completa do Paciente no Portal (Celular/CPF + Senha simples, Token Mágico, 1º Acesso e Redefinição)
-app.post('/api/patient/auth/login', async (req: Request, res: Response) => {
+app.post('/api/patient/auth/login', patientAuthLimiter, async (req: Request, res: Response) => {
   try {
     const {
       mode = 'credentials',
@@ -5964,8 +6284,14 @@ app.post('/api/patient/auth/login', async (req: Request, res: Response) => {
 
       const resolvedPhone = sanitizePhone(matched.mobile_phone || matched.document_id || '');
       const resolvedName = String(matched.name || 'Paciente Bertuol').trim();
+      const resolvedClinicId = String(matched.tenant_id || '').includes('5d30567b') ? 2 : 1;
       ensureWelcomePoints(resolvedPhone, resolvedName);
-      const sessionToken = Buffer.from(`${resolvedPhone || matched.id}_${Date.now()}`).toString('base64url');
+      const sessionToken = issuePatientSession(res, {
+        id: matched.id,
+        phone: resolvedPhone,
+        name: resolvedName,
+        clinicId: resolvedClinicId,
+      });
 
       const termsStatus = await getPatientTermsAcceptance(supabase, {
         phone: resolvedPhone,
@@ -5982,7 +6308,7 @@ app.post('/api/patient/auth/login', async (req: Request, res: Response) => {
           id: matched.id,
           name: resolvedName,
           phone: resolvedPhone,
-          clinicId: String(matched.tenant_id || '').includes('5d30567b') ? 2 : 1,
+          clinicId: resolvedClinicId,
         },
       });
     }
@@ -6037,7 +6363,12 @@ app.post('/api/patient/auth/login', async (req: Request, res: Response) => {
       writePatientCredentialsStore(store);
       ensureWelcomePoints(resolvedPhone, resolvedName);
 
-      const sessionToken = Buffer.from(`${resolvedPhone}_${Date.now()}`).toString('base64url');
+      const sessionToken = issuePatientSession(res, {
+        id: matched?.id || `pat_${resolvedPhone}`,
+        phone: resolvedPhone,
+        name: resolvedName,
+        clinicId: resolvedClinicId,
+      });
       const termsStatus = await getPatientTermsAcceptance(supabase, {
         phone: resolvedPhone,
         patientId: matched?.id,
@@ -6142,7 +6473,12 @@ app.post('/api/patient/auth/login', async (req: Request, res: Response) => {
       writePatientCredentialsStore(store);
       ensureWelcomePoints(targetPhone, targetName);
 
-      const sessionToken = Buffer.from(`${targetPhone}_${Date.now()}`).toString('base64url');
+      const sessionToken = issuePatientSession(res, {
+        id: matched?.id || `pat_${targetPhone}`,
+        phone: targetPhone,
+        name: targetName,
+        clinicId: resolvedClinicId,
+      });
       const termsStatus = await getPatientTermsAcceptance(supabase, {
         phone: targetPhone,
         patientId: matched?.id,
@@ -6207,8 +6543,9 @@ app.post('/api/patient/auth/login', async (req: Request, res: Response) => {
         verifyPatientPassword(cleanPasswordInput, storedCred.passwordHash, storedCred.salt) ||
         isTokenMatch;
     } else {
+      const provisionalPass = getConfiguredProvisionalPassword();
       const isProvisionalPassword =
-        cleanPasswordInput === 'Bertuol@2026' || /^Bertuol@\d{4}$/i.test(cleanPasswordInput);
+        cleanPasswordInput === provisionalPass || /^Bertuol@\d{4}$/i.test(cleanPasswordInput);
       const isLast4Match =
         cleanIdentifier.length >= 4 && cleanPasswordInput === cleanIdentifier.slice(-4);
       isAuthorized = isTokenMatch || isProvisionalPassword || isLast4Match;
@@ -6235,7 +6572,12 @@ app.post('/api/patient/auth/login', async (req: Request, res: Response) => {
 
     ensureWelcomePoints(resolvedPhone, resolvedName);
 
-    const sessionToken = Buffer.from(`${resolvedPhone}_${Date.now()}`).toString('base64url');
+    const sessionToken = issuePatientSession(res, {
+      id: matched?.id || `pat_${resolvedPhone}`,
+      phone: resolvedPhone,
+      name: resolvedName,
+      clinicId: resolvedClinicId,
+    });
     const termsStatus = await getPatientTermsAcceptance(supabase, {
       phone: resolvedPhone,
       patientId: matched?.id,
@@ -6765,10 +7107,11 @@ const ALLOWED_BIRTHDAY_ADMIN_ROLES = new Set([
 ]);
 
 function isBirthdayAdminRequest(req: Request): boolean {
-  const rawRole = String(req.headers['x-user-role'] || req.body?.userRole || '')
-    .trim()
-    .toLowerCase();
-  return ALLOWED_BIRTHDAY_ADMIN_ROLES.has(rawRole);
+  const extracted = extractStaffSession(req);
+  if (!extracted) return false;
+  if (extracted.session.mustChangePassword) return false;
+  if (extracted.via === 'cookie' && !verifyCsrfForCookieMutation(req)) return false;
+  return ALLOWED_BIRTHDAY_ADMIN_ROLES.has(String(extracted.session.role || '').toLowerCase());
 }
 
 function isBirthdayCronSecretValid(req: Request): boolean {

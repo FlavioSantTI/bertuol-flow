@@ -5,6 +5,7 @@ import type {
   InAppNotificationItem,
 } from '../types/patientTypes';
 import type { RewardCatalogItem } from '../../types/database';
+import { authFetch } from '../../services/authSession';
 
 export const patientApiService = {
   /**
@@ -15,7 +16,7 @@ export const patientApiService = {
     vouchers: PatientVoucher[];
     history: PointTransaction[];
   }> {
-    const res = await fetch(`/api/patient/profile?phone=${encodeURIComponent(phone)}`);
+    const res = await authFetch(`/api/patient/profile?phone=${encodeURIComponent(phone)}`);
     if (!res.ok) {
       throw new Error(`Falha ao obter perfil do paciente: ${res.statusText}`);
     }
@@ -38,7 +39,7 @@ export const patientApiService = {
     totalPoints: number;
     message: string;
   }> {
-    const res = await fetch('/api/patient/confirm-appointment', {
+    const res = await authFetch('/api/patient/confirm-appointment', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -69,7 +70,7 @@ export const patientApiService = {
     totalPoints: number;
     message: string;
   }> {
-    const res = await fetch('/api/patient/checkin', {
+    const res = await authFetch('/api/patient/checkin', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -86,7 +87,7 @@ export const patientApiService = {
    */
   async getRewards(clinicId?: number): Promise<RewardCatalogItem[]> {
     const url = clinicId ? `/api/patient/rewards?clinic_id=${clinicId}` : '/api/patient/rewards';
-    const res = await fetch(url);
+    const res = await authFetch(url);
     if (!res.ok) {
       throw new Error('Erro ao carregar catálogo de prêmios');
     }
@@ -106,7 +107,7 @@ export const patientApiService = {
     remainingPoints: number;
     message: string;
   }> {
-    const res = await fetch('/api/patient/redeem', {
+    const res = await authFetch('/api/patient/redeem', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -133,7 +134,7 @@ export const patientApiService = {
     request: any;
     message: string;
   }> {
-    const res = await fetch('/api/patient/schedule-birthday-gift', {
+    const res = await authFetch('/api/patient/schedule-birthday-gift', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -149,7 +150,7 @@ export const patientApiService = {
    * Consulta histórico de notificações in-app
    */
   async getNotifications(phone: string): Promise<InAppNotificationItem[]> {
-    const res = await fetch(`/api/patient/notifications?phone=${encodeURIComponent(phone)}`);
+    const res = await authFetch(`/api/patient/notifications?phone=${encodeURIComponent(phone)}`);
     if (!res.ok) {
       throw new Error('Erro ao carregar notificações');
     }
@@ -160,7 +161,7 @@ export const patientApiService = {
    * Marca notificação como lida
    */
   async markNotificationRead(id: string): Promise<{ success: boolean }> {
-    const res = await fetch('/api/patient/notifications/mark-read', {
+    const res = await authFetch('/api/patient/notifications/mark-read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id }),
@@ -175,7 +176,7 @@ export const patientApiService = {
     const params = new URLSearchParams();
     if (phone) params.set('phone', phone);
     if (patientId) params.set('patientId', patientId);
-    const res = await fetch(`/api/patient/terms/status?${params.toString()}`);
+    const res = await authFetch(`/api/patient/terms/status?${params.toString()}`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || 'Erro ao verificar aceite dos termos');
@@ -204,7 +205,7 @@ export const patientApiService = {
     supabaseTableReady?: boolean;
     acceptance: import('../../data/clubeSorrisoTerms').PatientTermsAcceptanceRecord;
   }> {
-    const res = await fetch('/api/patient/terms/accept', {
+    const res = await authFetch('/api/patient/terms/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

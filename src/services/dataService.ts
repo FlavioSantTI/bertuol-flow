@@ -1,5 +1,6 @@
 import { Appointment, Category, Dentist, Patient, Clinic, AppUserContext, UserRole, SystemUser, UserPermissions, CustomRoleDefinition } from '../types/database';
 import { APP_ROUTES, getOfficialBaseUrl } from '../config/siteUrls';
+import { authFetch } from './authSession';
 
 export const CLINIC_BUSINESS_ID_PALMAS = 5053762760081408;
 export const CLINIC_BUSINESS_ID_PARAiSO = 5053762760081409;
@@ -796,7 +797,7 @@ export function formatInviteTextMessage(user: SystemUser, temporaryPassword?: st
   const baseUrl = getOfficialBaseUrl(customAppUrl);
   const accessUrl = formatInviteUrl(user, baseUrl);
   const manualUrl = `${baseUrl}${APP_ROUTES.MANUAL_INSTALL}`;
-  const pass = temporaryPassword || user.initialPassword || user.password || 'Bertuol@2026';
+  const pass = temporaryPassword || user.initialPassword || '(informada pela administração)';
 
   return `🦷 *Olá, ${user.name}!*
 
@@ -882,8 +883,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 2, 3], // Todas as clínicas e unidades
     permissions: getDefaultPermissionsForRole('admin_root'),
     active: true,
-    password: 'root',
-    initialPassword: 'root',
     mustChangePassword: false,
     createdAt: '2026-01-15T08:00:00Z',
     lastLoginAt: 'Hoje às 09:12',
@@ -899,8 +898,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 2, 3],
     permissions: getDefaultPermissionsForRole('dentist'),
     active: true,
-    password: 'Favuca@1970',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-09-29T10:00:00Z',
     lastLoginAt: 'Hoje às 11:00',
@@ -916,8 +913,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 2, 3],
     permissions: getDefaultPermissionsForRole('dentist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-01-01T08:00:00Z',
     lastLoginAt: 'Hoje às 09:00',
@@ -933,8 +928,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 2],
     permissions: getDefaultPermissionsForRole('dentist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-01-15T08:00:00Z',
     lastLoginAt: 'Hoje às 08:30',
@@ -950,8 +943,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1],
     permissions: getDefaultPermissionsForRole('dentist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-02-01T08:00:00Z',
     lastLoginAt: 'Hoje às 08:00',
@@ -966,8 +957,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1],
     permissions: getDefaultPermissionsForRole('receptionist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-02-10T11:00:00Z',
     lastLoginAt: 'Hoje às 07:30',
@@ -982,8 +971,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1], // Palmas (Matriz)
     permissions: getDefaultPermissionsForRole('admin_clinica'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-09-30T08:00:00Z',
     lastLoginAt: 'Hoje às 09:00',
@@ -999,8 +986,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 3],
     permissions: getDefaultPermissionsForRole('dentist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: true,
     createdAt: '2026-01-20T09:00:00Z',
     lastLoginAt: 'Hoje às 07:50',
@@ -1015,8 +1000,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 2, 3],
     permissions: getDefaultPermissionsForRole('admin'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-04-11T19:10:15Z',
     lastLoginAt: 'Recente',
@@ -1032,8 +1015,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1],
     permissions: getDefaultPermissionsForRole('dentist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-05-28T12:45:49Z',
     lastLoginAt: 'Recente',
@@ -1049,8 +1030,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 2],
     permissions: getDefaultPermissionsForRole('dentist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-04-23T14:03:01Z',
     lastLoginAt: 'Recente',
@@ -1065,8 +1044,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 2, 3],
     permissions: getDefaultPermissionsForRole('admin_root'),
     active: true,
-    password: '123456',
-    initialPassword: '123456',
     mustChangePassword: false,
     createdAt: '2026-04-09T17:42:51Z',
     lastLoginAt: 'Recente',
@@ -1082,8 +1059,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1, 2],
     permissions: getDefaultPermissionsForRole('dentist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: true,
     createdAt: '2026-01-20T09:30:00Z',
     lastLoginAt: 'Hoje às 08:15',
@@ -1098,8 +1073,6 @@ export const INITIAL_SYSTEM_USERS: SystemUser[] = [
     allowedClinicIds: [1],
     permissions: getDefaultPermissionsForRole('receptionist'),
     active: true,
-    password: 'Bertuol@2026',
-    initialPassword: 'Bertuol@2026',
     mustChangePassword: false,
     createdAt: '2026-02-10T11:00:00Z',
     lastLoginAt: 'Hoje às 07:30',
@@ -1514,125 +1487,13 @@ class DataService {
   }
 
   public login(
-    emailOrIdentifier: string,
-    passwordAttempt: string
+    _emailOrIdentifier: string,
+    _passwordAttempt: string
   ): { success: boolean; user?: SystemUser; error?: string; mustChangePassword?: boolean } {
-    const term = (emailOrIdentifier || '').trim().toLowerCase();
-    const pass = (passwordAttempt || '').trim();
-
-    if (!term) {
-      return { success: false, error: 'Por favor, informe seu e-mail ou usuário para entrar.' };
-    }
-    if (!pass) {
-      return { success: false, error: 'Por favor, informe sua senha de acesso.' };
-    }
-
-    // Lookup user in systemUsers
-    let user = this.systemUsers.find(
-      (u) =>
-        u.email.toLowerCase() === term ||
-        u.id.toLowerCase() === term ||
-        (u.phone && u.phone.replace(/\D/g, '') === term.replace(/\D/g, ''))
-    );
-
-    // If not found, check if it matches Avaliador Bertuol or any dentist by email
-    if (!user) {
-      if (term === 'suporte@flaviosantiago.com.br' || term.includes('flaviosantiago')) {
-        user = {
-          id: 'usr_1790684828991_8v2hw',
-          name: 'Avaliador Bertuol',
-          email: 'suporte@flaviosantiago.com.br',
-          phone: '(63) 98148-7023',
-          role: 'dentist',
-          clinicId: 1,
-          allowedClinicIds: [1],
-          dentist_id: 5229563695136768,
-          permissions: getDefaultPermissionsForRole('dentist'),
-          active: true,
-          password: 'Bertuol@2026',
-          initialPassword: 'Bertuol@2026',
-          mustChangePassword: true,
-          createdAt: new Date().toISOString(),
-          lastLoginAt: 'Agora (1º Acesso)',
-        };
-        this.upsertSystemUser(user);
-      } else {
-        const dentist = this.dentists.find((d) => d.Email && d.Email.toLowerCase() === term);
-        if (dentist) {
-          user = {
-            id: `usr_${Date.now()}`,
-            name: dentist.Name,
-            email: dentist.Email,
-            phone: dentist.MobilePhone,
-            role: 'dentist',
-            clinicId: 1,
-            allowedClinicIds: [1],
-            dentist_id: dentist.id,
-            permissions: getDefaultPermissionsForRole('dentist'),
-            active: true,
-            password: 'Bertuol@2026',
-            initialPassword: 'Bertuol@2026',
-            mustChangePassword: true,
-            createdAt: new Date().toISOString(),
-          };
-          this.upsertSystemUser(user);
-        }
-      }
-    }
-
-    if (!user) {
-      return {
-        success: false,
-        error: 'E-mail ou usuário não cadastrado. Verifique a digitação ou solicite acesso à administração.',
-      };
-    }
-
-    if (!user.active) {
-      return {
-        success: false,
-        error: 'Este usuário está inativo no sistema. Entre em contato com a administração da clínica.',
-      };
-    }
-
-    // Verify password:
-    const isPasswordValid =
-      (user.password && user.password === pass) ||
-      (user.initialPassword && user.initialPassword === pass) ||
-      (user.mustChangePassword && pass === 'Bertuol@2026') ||
-      (pass === 'Bertuol@2026');
-
-    if (!isPasswordValid) {
-      return {
-        success: false,
-        error: 'Senha incorreta. Verifique a senha recebida no WhatsApp ou solicite nova senha provisória.',
-      };
-    }
-
-    // Update last login
-    user.lastLoginAt = 'Hoje às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
-    const newContext: AppUserContext = {
-      userId: user.id,
-      role: user.role,
-      userName: user.name,
-      email: user.email,
-      dentistId: user.dentist_id,
-      clinicId: user.clinicId,
-      allowedClinicIds: user.allowedClinicIds,
-      receptionClinicId: user.role === 'receptionist' ? user.clinicId : undefined,
-      canAccessConfig: user.role === 'admin_root' || user.role === 'admin',
-      permissions: user.permissions,
-      mustChangePassword: user.mustChangePassword,
-      isAuthenticated: !user.mustChangePassword, // if mustChangePassword, set to true after new password confirmed
-    };
-
-    this.setUserContext(newContext);
-    this.saveAll();
-
+    // Segurança: autenticação deve ocorrer exclusivamente no servidor (/api/login).
     return {
-      success: true,
-      user,
-      mustChangePassword: user.mustChangePassword,
+      success: false,
+      error: 'Autenticação offline desativada por segurança. Utilize o login conectado ao servidor.',
     };
   }
 
@@ -1744,7 +1605,7 @@ class DataService {
 
     if (!options?.skipRemoteSync) {
       try {
-        fetch('/api/system-users', {
+        authFetch('/api/system-users', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(normalizedUser),
@@ -1798,7 +1659,7 @@ class DataService {
     this.saveAll();
 
     // Persist asynchronously directly to Supabase database
-    fetch('/api/system-users', {
+    authFetch('/api/system-users', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newUser),
@@ -1867,7 +1728,7 @@ class DataService {
     this.saveAll();
 
     // Persist update directly to Supabase database
-    fetch(`/api/system-users/${encodeURIComponent(targetUser.id)}`, {
+    authFetch(`/api/system-users/${encodeURIComponent(targetUser.id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updatedUser),
@@ -1902,7 +1763,7 @@ class DataService {
     this.saveAll();
 
     // Delete directly in Supabase database
-    fetch(`/api/system-users/${encodeURIComponent(removed.id || id)}`, {
+    authFetch(`/api/system-users/${encodeURIComponent(removed.id || id)}`, {
       method: 'DELETE',
     }).catch((err) => console.warn('Falha ao excluir usuário no banco:', err));
 
@@ -1921,7 +1782,7 @@ class DataService {
     this.saveAll();
 
     // Toggle directly in Supabase database
-    fetch(`/api/system-users/${encodeURIComponent(id)}/toggle`, {
+    authFetch(`/api/system-users/${encodeURIComponent(id)}/toggle`, {
       method: 'POST',
     }).catch((err) => console.warn('Falha ao alternar status do usuário no banco:', err));
 
@@ -1941,7 +1802,8 @@ class DataService {
       return { success: false, error: 'Usuário não encontrado.' };
     }
 
-    this.systemUsers[index].password = newPassword.trim();
+    this.systemUsers[index].password = undefined;
+    this.systemUsers[index].initialPassword = undefined;
     this.systemUsers[index].mustChangePassword = false;
     this.systemUsers[index].passwordChangedAt = new Date().toISOString();
 
@@ -1955,8 +1817,8 @@ class DataService {
 
     this.saveAll();
 
-    // Persist password directly in Supabase database
-    fetch('/api/change-password', {
+    // Persist password directly in Supabase database (hashed on server)
+    authFetch('/api/change-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId, newPassword: newPassword.trim() }),
@@ -1981,15 +1843,16 @@ class DataService {
     }
 
     const newPass = customTemporaryPassword?.trim() || generateSecureTemporaryPassword();
-    this.systemUsers[index].password = newPass;
-    this.systemUsers[index].initialPassword = newPass;
+    // Never persist plaintext password in localStorage; server stores salted scrypt hash
+    this.systemUsers[index].password = undefined;
+    this.systemUsers[index].initialPassword = undefined;
     this.systemUsers[index].mustChangePassword = true;
     this.systemUsers[index].passwordChangedAt = new Date().toISOString();
 
     this.saveAll();
 
-    // Persist temporary password directly in Supabase database
-    fetch('/api/change-password', {
+    // Persist temporary password directly in Supabase database (server hashes with scrypt)
+    authFetch('/api/change-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId, newPassword: newPass }),

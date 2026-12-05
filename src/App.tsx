@@ -13,6 +13,7 @@ import { FloatingPersonaBot } from './components/FloatingPersonaBot';
 import { UserManagementModal } from './components/UserManagementModal';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { RolloutReportModal } from './components/RolloutReportModal';
+import { PatientRolloutReportModal } from './components/PatientRolloutReportModal';
 import { VoucherRedemptionModal } from './components/VoucherRedemptionModal';
 import { TotemQRCodeModal } from './components/TotemQRCodeModal';
 import { AdminGamificationModal } from './components/AdminGamificationModal';
@@ -22,10 +23,13 @@ import { WebAuthnModal } from './components/WebAuthnModal';
 import { PatientApp } from './patient/PatientApp';
 import { InternalMessagingModal } from './components/InternalMessagingModal';
 import { MiniCRMModal } from './components/crm/MiniCRMModal';
+import { CRMQuickScheduleModal, QuickSchedulePayload } from './components/crm/CRMQuickScheduleModal';
+import { CRMLeadOpportunity } from './types/crm';
 import { SupportCenterView } from './components/support/SupportCenterView';
 import { SupportCenterModal } from './components/support/SupportCenterModal';
 import { messagingService } from './services/messagingService';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { SkeletonCard } from './components/SkeletonLoader';
 import { TenantProvider, useTenant } from './contexts/TenantContext';
 import { PatientLayout } from './routes/(patient)/PatientLayout';
@@ -33,11 +37,13 @@ import { ClinicLayout } from './routes/(clinic)/ClinicLayout';
 import { RootLayout } from './routes/(root)/RootLayout';
 import { APP_VERSION } from './config/version';
 import { dataService, formatDateKey, getDefaultPermissionsForRole, normalizeUserRole } from './services/dataService';
+import { authFetch, setStaffSessionToken, clearStaffSessionToken } from './services/authSession';
 import {
   fetchDentistas,
   fetchPatients,
   fetchAppointmentsFromSupabase,
   updateAppointmentAiSummaryInSupabase,
+  SupabasePatient,
 } from './services/supabaseService';
 import { Appointment, Category, Dentist, Clinic, AppUserContext, SystemUser, UserRole, UserPermissions } from './types/database';
 import {
@@ -156,6 +162,11 @@ export default function App() {
   const [isUserManagementModalOpen, setIsUserManagementModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [isRolloutReportModalOpen, setIsRolloutReportModalOpen] = useState(false);
+  const [isPatientRolloutModalOpen, setIsPatientRolloutModalOpen] = useState(false);
+  const [appPatients, setAppPatients] = useState<SupabasePatient[]>([]);
+  useEffect(() => {
+    fetchPatients().then(setAppPatients).catch(() => {});
+  }, []);
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [isTotemModalOpen, setIsTotemModalOpen] = useState(false);
   const [isAdminGamificationOpen, setIsAdminGamificationOpen] = useState(false);
@@ -182,6 +193,61 @@ export default function App() {
     time: string;
   } | null>(null);
   const [lastSeenCheckinId, setLastSeenCheckinId] = useState<string | null>(null);
+  const [quickScheduleOpportunity, setQuickScheduleOpportunity] = useState<CRMLeadOpportunity | null>(null);
+
+  const handleOpenQuickSchedule = (appt: Appointment) => {
+    const opp: CRMLeadOpportunity = {
+      id: `opp_appt_${appt.id}`,
+      pipelineId: 'recall_6m',
+      patientId: appt.patient?.id || appt.id,
+      patientName: appt.PatientName,
+      patientPhone: appt.MobilePhone || '',
+      clinicId: appt.clinic?.id || (selectedClinicId === 'all' ? 1 : selectedClinicId),
+      type: 'recall_6m',
+      stage: 'new',
+      priority: 'medium',
+      labels: ['Agendamento Direto'],
+      treatmentDescription: appt.Procedures,
+      notes: appt.Notes,
+      contactAttempts: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      source: 'AppointmentCardDirect',
+    };
+    setQuickScheduleOpportunity(opp);
+  };
+
+  const handleConfirmQuickSchedule = async (payload: QuickSchedulePayload) => {
+    try {
+      const res = await authFetch('/api/clinicorp/schedule-appointment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          patientId: payload.opportunity.patientId,
+          patientName: payload.opportunity.patientName,
+          clinicId: payload.clinicId,
+          dentistId: payload.dentistId,
+          date: payload.dateKey,
+          fromTime: payload.fromTime,
+          toTime: payload.toTime,
+          procedures: payload.procedures,
+          notes: payload.notes,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Erro ao agendar no Clinicorp.');
+      }
+      const dateKey = formatDateKey(currentDate);
+      setAppointments(
+        dataService.getAppointments(selectedDentist?.id || 0, dateKey, selectedClinicId, effectiveUserContext)
+      );
+      setQuickScheduleOpportunity(null);
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Falha ao confirmar agendamento.' };
+    }
+  };
 
   const [appMode, setAppMode] = useState<'patient' | 'dentist' | 'root' | 'support'>(() => {
     const pathname = window.location.pathname.toLowerCase();
@@ -354,13 +420,11 @@ export default function App() {
           dentist_id: assignedDentistId,
           permissions: getDefaultPermissionsForRole(assignedRole),
           active: true,
-          password: 'Bertuol@2026',
-          initialPassword: 'Bertuol@2026',
           mustChangePassword: true, // Invited users accessing via link must authenticate and create password!
           createdAt: new Date().toISOString(),
           lastLoginAt: 'Aguardando 1º acesso',
         };
-        dataService.upsertSystemUser(targetUser);
+        dataService.upsertSystemUser(targetUser, { skipRemoteSync: true });
       }
     }
 
@@ -393,48 +457,57 @@ export default function App() {
     }
     setSelectedDentist(initialDentist);
 
-    // Background multi-device sync (also refreshes the logged-in user's role/permissions from DB)
-    fetch('/api/system-users')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && Array.isArray(data.users) && data.users.length > 0) {
-          data.users.forEach((su: SystemUser) => dataService.upsertSystemUser(su, { skipRemoteSync: true }));
-          const activeCtx = dataService.getUserContext();
-          if (activeCtx?.isAuthenticated && (activeCtx.userId || activeCtx.email)) {
-            const freshRecord = data.users.find(
-              (su: SystemUser) =>
-                (activeCtx.userId && su.id === activeCtx.userId) ||
-                (activeCtx.email && su.email && su.email.toLowerCase() === activeCtx.email.toLowerCase())
-            );
-            if (freshRecord) {
-              const freshRole = normalizeUserRole(freshRecord.role);
-              const freshClinicId = freshRecord.clinicId || activeCtx.clinicId || 1;
-                const definedRemotePerms = Object.fromEntries(
-                  Object.entries(freshRecord.permissions || {}).filter(([, v]) => v !== undefined)
+    // Server-verified staff session rehydration (restores in-memory Bearer token from HttpOnly cookie)
+    authFetch('/api/auth/me')
+      .then((res) => res.json().then((data) => ({ ok: res.ok, status: res.status, data })))
+      .then(({ ok, status, data }) => {
+        if (ok && data?.authenticated && data?.user) {
+          if (data.sessionToken) {
+            setStaffSessionToken(data.sessionToken);
+          }
+          const freshRole = normalizeUserRole(data.user.role);
+          const freshClinicId = data.user.clinicId || 1;
+          const syncedCtx: AppUserContext = {
+            ...dataService.getUserContext(),
+            userId: data.user.id,
+            userName: data.user.name,
+            email: data.user.email,
+            role: freshRole,
+            clinicId: freshClinicId,
+            receptionClinicId: freshRole === 'receptionist' ? freshClinicId : undefined,
+            allowedClinicIds: data.user.allowedClinicIds || [freshClinicId],
+            dentistId: freshRole === 'receptionist' ? undefined : (data.user.dentist_id ?? undefined),
+            permissions: {
+              ...getDefaultPermissionsForRole(freshRole),
+              ...(freshRole === 'receptionist' ? { canViewAllDentistsAgenda: true } : {}),
+            },
+            isAuthenticated: !data.mustChangePassword,
+            mustChangePassword: Boolean(data.mustChangePassword),
+          };
+          dataService.setUserContext(syncedCtx);
+          setUserContext(dataService.getUserContext());
+          if (freshRole === 'receptionist') {
+            setSelectedClinicId(freshClinicId);
+            dataService.setSelectedClinicId(freshClinicId);
+          }
+
+          // Background multi-device sync of system users (authenticated)
+          authFetch('/api/system-users')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((uData) => {
+              if (uData?.success && Array.isArray(uData.users) && uData.users.length > 0) {
+                uData.users.forEach((su: SystemUser) =>
+                  dataService.upsertSystemUser(su, { skipRemoteSync: true })
                 );
-                const syncedCtx: AppUserContext = {
-                ...activeCtx,
-                userId: freshRecord.id,
-                userName: freshRecord.name || activeCtx.userName,
-                email: freshRecord.email || activeCtx.email,
-                role: freshRole,
-                clinicId: freshClinicId,
-                receptionClinicId: freshRole === 'receptionist' ? freshClinicId : activeCtx.receptionClinicId,
-                allowedClinicIds: freshRecord.allowedClinicIds || activeCtx.allowedClinicIds || [freshClinicId],
-                dentistId: freshRole === 'receptionist' ? undefined : (freshRecord.dentist_id ?? activeCtx.dentistId),
-                permissions: {
-                  ...getDefaultPermissionsForRole(freshRole),
-                  ...definedRemotePerms,
-                  ...(freshRole === 'receptionist' ? { canViewAllDentistsAgenda: true } : {}),
-                },
-              };
-              dataService.setUserContext(syncedCtx);
-              setUserContext(dataService.getUserContext());
-              if (freshRole === 'receptionist') {
-                setSelectedClinicId(freshClinicId);
-                dataService.setSelectedClinicId(freshClinicId);
               }
-            }
+            })
+            .catch(() => {});
+        } else if (status === 401 || status === 403) {
+          // Clear any unverified legacy cached session in localStorage
+          clearStaffSessionToken();
+          if (dataService.getUserContext().isAuthenticated) {
+            dataService.logout();
+            setUserContext(dataService.getUserContext());
           }
         }
       })
@@ -820,6 +893,8 @@ export default function App() {
       // ignore
     }
     setIsCRMModalOpen(false);
+    clearStaffSessionToken();
+    authFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     dataService.logout();
     setUserContext(dataService.getUserContext());
   };
@@ -936,6 +1011,7 @@ export default function App() {
     <TenantProvider>
       <ClinicLayout userContext={effectiveUserContext}>
         <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col font-sans selection:bg-[#147A80]/20 selection:text-slate-900 w-full max-w-full overflow-x-hidden">
+      <AppUpdateBanner />
       {/* Barra Compacta Exclusiva do SuperAdmin Root */}
       {componentAccess.adminSimulationToolbar && (
         <div className="bg-slate-900 text-slate-100 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-3 shrink-0 z-40 border-b border-slate-800">
@@ -1045,6 +1121,7 @@ export default function App() {
         onOpenChangePasswordModal={() => setIsChangePasswordModalOpen(true)}
         onOpenWebAuthnModal={() => setIsWebAuthnModalOpen(true)}
         onOpenRolloutReportModal={() => setIsRolloutReportModalOpen(true)}
+        onOpenPatientRolloutReportModal={() => setIsPatientRolloutModalOpen(true)}
         onOpenVoucherModal={() => setIsVoucherModalOpen(true)}
         onOpenTotemQRModal={() => setIsTotemModalOpen(true)}
         onOpenAdminGamificationModal={() => setIsAdminGamificationOpen(true)}
@@ -1286,6 +1363,7 @@ export default function App() {
                     key={appt.id}
                     appointment={appt}
                     onClick={() => setSelectedAppointment(appt)}
+                    onOpenSchedule={handleOpenQuickSchedule}
                   />
                 ))}
               </div>
@@ -1349,7 +1427,21 @@ export default function App() {
         appointment={selectedAppointment}
         onClose={() => setSelectedAppointment(null)}
         onUpdateSummary={handleUpdateSummary}
+        onOpenSchedule={handleOpenQuickSchedule}
       />
+
+      {/* CRM Quick Schedule Modal (Clinicorp live schedule & categories) */}
+      {quickScheduleOpportunity && (
+        <CRMQuickScheduleModal
+          isOpen={Boolean(quickScheduleOpportunity)}
+          onClose={() => setQuickScheduleOpportunity(null)}
+          opportunity={quickScheduleOpportunity}
+          clinics={clinics}
+          dentists={dentists}
+          localAppointments={appointments}
+          onConfirmSchedule={handleConfirmQuickSchedule}
+        />
+      )}
 
       {/* Supabase Schema / DDL Modal */}
       <DatabaseSchemaModal
@@ -1456,6 +1548,13 @@ export default function App() {
           systemUsers={dataService.getSystemUsers()}
         />
       )}
+
+      {/* Patient Rollout & App Launch Report Modal */}
+      <PatientRolloutReportModal
+        isOpen={isPatientRolloutModalOpen}
+        onClose={() => setIsPatientRolloutModalOpen(false)}
+        patients={appPatients}
+      />
 
       {/* Clube Sorriso Voucher & Gamification Modal (RF05, RF06, RF07) */}
       {componentAccess.voucherRedemption && (

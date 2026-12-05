@@ -4,6 +4,7 @@ import {
   browserSupportsWebAuthn,
   platformAuthenticatorIsAvailable,
 } from '@simplewebauthn/browser';
+import { authFetch, setStaffSessionToken } from './authSession';
 
 export interface WebAuthnDeviceItem {
   id: string;
@@ -53,7 +54,7 @@ export const webauthnService = {
       }
 
       // Step 1: Request options from server
-      const optionsRes = await fetch('/api/auth/webauthn/login/options', {
+      const optionsRes = await authFetch('/api/auth/webauthn/login/options', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -92,7 +93,7 @@ export const webauthnService = {
       }
 
       // Step 3: Send signed assertion to server for cryptographic verification
-      const verifyRes = await fetch('/api/auth/webauthn/login/verify', {
+      const verifyRes = await authFetch('/api/auth/webauthn/login/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ response: authResponse }),
@@ -107,6 +108,10 @@ export const webauthnService = {
             verifyData.error ||
             'Não foi possível validar sua biometria. Registre este dispositivo no perfil ou use sua senha.',
         };
+      }
+
+      if (verifyData.sessionToken) {
+        setStaffSessionToken(verifyData.sessionToken);
       }
 
       return {
@@ -138,7 +143,7 @@ export const webauthnService = {
       }
 
       // Step 1: Request registration options from server
-      const optRes = await fetch('/api/auth/webauthn/register/options', {
+      const optRes = await authFetch('/api/auth/webauthn/register/options', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId, userEmail, userName }),
@@ -172,7 +177,7 @@ export const webauthnService = {
       }
 
       // Step 3: Send verification to backend
-      const verifyRes = await fetch('/api/auth/webauthn/register/verify', {
+      const verifyRes = await authFetch('/api/auth/webauthn/register/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -207,7 +212,7 @@ export const webauthnService = {
   // List all registered devices for user
   async listUserDevices(userId: string): Promise<WebAuthnDeviceItem[]> {
     try {
-      const res = await fetch(`/api/auth/webauthn/devices?userId=${encodeURIComponent(userId)}`);
+      const res = await authFetch(`/api/auth/webauthn/devices?userId=${encodeURIComponent(userId)}`);
       if (res.ok) {
         const data = await res.json();
         return data.devices || [];
@@ -221,7 +226,7 @@ export const webauthnService = {
   // Revoke a registered device
   async deleteDevice(credentialId: string): Promise<{ success: boolean; error?: string }> {
     try {
-      const res = await fetch(`/api/auth/webauthn/devices/${encodeURIComponent(credentialId)}`, {
+      const res = await authFetch(`/api/auth/webauthn/devices/${encodeURIComponent(credentialId)}`, {
         method: 'DELETE',
       });
       const data = await res.json();
