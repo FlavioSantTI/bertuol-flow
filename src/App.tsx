@@ -13,6 +13,7 @@ import { FloatingPersonaBot } from './components/FloatingPersonaBot';
 import { UserManagementModal } from './components/UserManagementModal';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { RolloutReportModal } from './components/RolloutReportModal';
+import { PatientRolloutReportModal } from './components/PatientRolloutReportModal';
 import { VoucherRedemptionModal } from './components/VoucherRedemptionModal';
 import { TotemQRCodeModal } from './components/TotemQRCodeModal';
 import { AdminGamificationModal } from './components/AdminGamificationModal';
@@ -42,6 +43,7 @@ import {
   fetchPatients,
   fetchAppointmentsFromSupabase,
   updateAppointmentAiSummaryInSupabase,
+  SupabasePatient,
 } from './services/supabaseService';
 import { Appointment, Category, Dentist, Clinic, AppUserContext, SystemUser, UserRole, UserPermissions } from './types/database';
 import {
@@ -160,6 +162,11 @@ export default function App() {
   const [isUserManagementModalOpen, setIsUserManagementModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [isRolloutReportModalOpen, setIsRolloutReportModalOpen] = useState(false);
+  const [isPatientRolloutModalOpen, setIsPatientRolloutModalOpen] = useState(false);
+  const [appPatients, setAppPatients] = useState<SupabasePatient[]>([]);
+  useEffect(() => {
+    fetchPatients().then(setAppPatients).catch(() => {});
+  }, []);
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [isTotemModalOpen, setIsTotemModalOpen] = useState(false);
   const [isAdminGamificationOpen, setIsAdminGamificationOpen] = useState(false);
@@ -1114,6 +1121,7 @@ export default function App() {
         onOpenChangePasswordModal={() => setIsChangePasswordModalOpen(true)}
         onOpenWebAuthnModal={() => setIsWebAuthnModalOpen(true)}
         onOpenRolloutReportModal={() => setIsRolloutReportModalOpen(true)}
+        onOpenPatientRolloutReportModal={() => setIsPatientRolloutModalOpen(true)}
         onOpenVoucherModal={() => setIsVoucherModalOpen(true)}
         onOpenTotemQRModal={() => setIsTotemModalOpen(true)}
         onOpenAdminGamificationModal={() => setIsAdminGamificationOpen(true)}
@@ -1540,6 +1548,13 @@ export default function App() {
           systemUsers={dataService.getSystemUsers()}
         />
       )}
+
+      {/* Patient Rollout & App Launch Report Modal */}
+      <PatientRolloutReportModal
+        isOpen={isPatientRolloutModalOpen}
+        onClose={() => setIsPatientRolloutModalOpen(false)}
+        patients={appPatients}
+      />
 
       {/* Clube Sorriso Voucher & Gamification Modal (RF05, RF06, RF07) */}
       {componentAccess.voucherRedemption && (

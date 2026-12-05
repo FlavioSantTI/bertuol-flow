@@ -1462,7 +1462,7 @@ app.get('/api/system-users', requireStaffAuth(), async (_req: Request, res: Resp
         clinicId: 1,
         allowedClinicIds: isFavuca || isAvaliador ? [1, 2, 3] : [1],
         active: u.ativo ?? true,
-        mustChangePassword: !u.pin_hash || u.pin_hash === provisionalPassword,
+        mustChangePassword: Boolean(u.must_change_password),
         createdAt: u.created_at,
       };
     });
@@ -2048,8 +2048,7 @@ app.post('/api/login', staffLoginLimiter, async (req: Request, res: Response) =>
           }
         }
 
-        const provisionalPassword = getConfiguredProvisionalPassword();
-        const mustChange = !isBootstrapMatch && pass === provisionalPassword;
+        const mustChange = Boolean(dbUser.must_change_password);
 
         const isAvaliador = term === 'suporte@flaviosantiago.com.br' || (dbUser.nome && dbUser.nome.includes('Avaliador'));
         const resolvedRole = isRootUser ? 'admin_root' : normalizeUserRole(dbUser.role);
