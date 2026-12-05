@@ -2,7 +2,7 @@ version: "3.7"
 
 services:
   bertuol_flow:
-    image: ghcr.io/flaviosantti/bertuol-flow:1.9.12
+    image: ghcr.io/flaviosantti/bertuol-flow:1.9.13
     restart: always
 
     networks:
@@ -31,6 +31,7 @@ services:
       ## 🗄️ Supabase Database
       - VITE_SUPABASE_URL=${VITE_SUPABASE_URL}
       - VITE_SUPABASE_ANON_KEY=${VITE_SUPABASE_ANON_KEY}
+      - SUPABASE_SECRET_KEY=${SUPABASE_SECRET_KEY}
 
     deploy:
       replicas: 1

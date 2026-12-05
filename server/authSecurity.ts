@@ -40,20 +40,31 @@ function getSessionSecret(): string {
 // 1. Password Hashing (salted scrypt) with transparent legacy upgrade support
 // ----------------------------------------------------------------------------
 
-const SCRYPT_PREFIX = 'scrypt$';
-const SCRYPT_KEYLEN = 64;
+const SCRYPT_LEGACY_PREFIX = 'scrypt$';
+const SCRYPT_LEGACY_KEYLEN = 64;
+
+// Compact scrypt2 format: `scrypt2$<22-char b64url salt (128-bit)>$<43-char b64url hash (256-bit)>`
+// Total length = 8 + 22 + 1 + 43 = 74 chars (fits comfortably inside VARCHAR(100) columns like usuarios.pin_hash)
+const SCRYPT2_PREFIX = 'scrypt2$';
+const SCRYPT2_KEYLEN = 32;
 
 export function isScryptHash(value: string | null | undefined): boolean {
   if (!value || typeof value !== 'string') return false;
-  if (!value.startsWith(SCRYPT_PREFIX)) return false;
-  const parts = value.split('$');
-  return parts.length === 3 && parts[1].length >= 16 && parts[2].length >= 64;
+  if (value.startsWith(SCRYPT2_PREFIX)) {
+    const parts = value.split('$');
+    return parts.length === 3 && parts[1].length >= 16 && parts[2].length >= 32;
+  }
+  if (value.startsWith(SCRYPT_LEGACY_PREFIX)) {
+    const parts = value.split('$');
+    return parts.length === 3 && parts[1].length >= 16 && parts[2].length >= 64;
+  }
+  return false;
 }
 
 export function hashPasswordScrypt(plainPassword: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(plainPassword, salt, SCRYPT_KEYLEN).toString('hex');
-  return `${SCRYPT_PREFIX}${salt}$${derived}`;
+  const salt = crypto.randomBytes(16).toString('base64url');
+  const derived = crypto.scryptSync(plainPassword, salt, SCRYPT2_KEYLEN).toString('base64url');
+  return `${SCRYPT2_PREFIX}${salt}$${derived}`;
 }
 
 function timingSafeStringEquals(a: string, b: string): boolean {
@@ -64,9 +75,10 @@ function timingSafeStringEquals(a: string, b: string): boolean {
 
 /**
  * Verifies a plaintext password against a stored pin_hash.
- * - If stored value is a salted scrypt hash (`scrypt$<salt>$<hash>`), verifies via scrypt + timingSafeEqual.
- * - If stored value is a legacy plaintext string, compares in constant time and signals `needsUpgrade: true`
- *   so the caller can transparently upgrade the database row to a salted scrypt hash on login.
+ * - Supports compact `scrypt2$<salt_b64url>$<hash_b64url>` (74 chars, fits VARCHAR(100)).
+ * - Supports legacy `scrypt$<salt_hex>$<hash_hex>` (168 chars).
+ * - Supports legacy plaintext strings in constant time and signals `needsUpgrade: true`
+ *   so the caller transparently upgrades the row to `scrypt2$` on login.
  */
 export function verifyPasswordWithUpgrade(
   plainPassword: string,
@@ -76,10 +88,24 @@ export function verifyPasswordWithUpgrade(
     return { valid: false, needsUpgrade: false };
   }
 
-  if (isScryptHash(storedValue)) {
+  if (storedValue.startsWith(SCRYPT2_PREFIX) && isScryptHash(storedValue)) {
+    try {
+      const [, salt, storedB64] = storedValue.split('$');
+      const derived = crypto.scryptSync(plainPassword, salt, SCRYPT2_KEYLEN);
+      const storedBuf = Buffer.from(storedB64, 'base64url');
+      if (derived.length !== storedBuf.length) {
+        return { valid: false, needsUpgrade: false };
+      }
+      return { valid: crypto.timingSafeEqual(derived, storedBuf), needsUpgrade: false };
+    } catch {
+      return { valid: false, needsUpgrade: false };
+    }
+  }
+
+  if (storedValue.startsWith(SCRYPT_LEGACY_PREFIX) && isScryptHash(storedValue)) {
     try {
       const [, salt, storedHex] = storedValue.split('$');
-      const derived = crypto.scryptSync(plainPassword, salt, SCRYPT_KEYLEN);
+      const derived = crypto.scryptSync(plainPassword, salt, SCRYPT_LEGACY_KEYLEN);
       const storedBuf = Buffer.from(storedHex, 'hex');
       if (derived.length !== storedBuf.length) {
         return { valid: false, needsUpgrade: false };

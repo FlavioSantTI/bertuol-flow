@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.9.12';
+export const APP_VERSION = '1.9.13';
 export const APP_BUILD = '2026.12.05';
 export const APP_NAME = 'Bertuol Flow';
 export const APP_SUBTITLE = 'Agenda & Gestão Inteligente Multi-Clínicas';
