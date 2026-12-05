@@ -2,10 +2,7 @@ version: "3.7"
 
 services:
   bertuol_flow:
-    image: bertuolflow:latest
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/flaviosantti/bertuol-flow:1.9.12
     restart: always
 
     networks:
