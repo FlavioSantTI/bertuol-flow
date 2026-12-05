@@ -1,0 +1,236 @@
+[
+  {
+    "id": "rec-agenda-completa",
+    "profile": "receptionist",
+    "category": "Agenda e Recepção",
+    "title": "Como visualizar a agenda completa da unidade e fazer o Check-in do paciente?",
+    "summary": "O perfil de atendimento enxerga todos os dentistas da unidade e dispara o alerta de chegada em 1 clique.",
+    "steps": [
+      "Ao entrar com perfil de atendimento/recepção, a agenda já libera a visualização de todos os dentistas da sua unidade sem bloqueio individual.",
+      "Quando o paciente chegar ao balcão (caso ainda não tenha escaneado o Totem QR), localize o agendamento e clique em Check-in.",
+      "O sistema notifica o dentista instantaneamente por push, som de campainha, faixa visual e WhatsApp.",
+      "Atenção especial a pacientes com Selo Diamante: a meta operacional é conduzir do check-in ao consultório em no máximo 10 minutos."
+    ],
+    "keywords": ["agenda", "todos dentistas", "check-in", "recepcao", "chegada", "unidade", "diamante", "10 minutos"],
+    "includeInPrint": true,
+    "printOrder": 1,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-credenciais-clientes",
+    "profile": "receptionist",
+    "category": "Credenciais e Acesso de Pacientes",
+    "title": "Como localizar pacientes, enviar convite de acesso e orientar o aceite de termos (LGPD)?",
+    "summary": "Busque na Central de Credenciais por nome ou sobrenome, envie o link pelo WhatsApp e ajude o paciente a concluir o aceite obrigatório no primeiro acesso.",
+    "steps": [
+      "No menu Gestão, abra a Central de Credenciais de Clientes.",
+      "Digite o nome ou sobrenome do paciente na busca no topo (a busca ignora acentos e consulta toda a base da unidade).",
+      "Clique para gerar ou reenviar o link de ativação direto para o WhatsApp do paciente.",
+      "Roteiro rápido de balcão (60 segundos): apresente o Clube Sorriso, ajude a abrir o link, oriente o paciente a ler e marcar o aceite obrigatório do Regulamento Versão 1.0 e Privacidade (LGPD) — sem esse aceite o app permanece bloqueado — e explique que os 100 pontos de boas-vindas entram ao completar o perfil."
+    ],
+    "tip": "O consentimento de comunicações de marketing é separado e opcional pela LGPD: nunca marque a caixinha no lugar do paciente; deixe sempre o titular confirmar no próprio celular.",
+    "keywords": ["credenciais", "clientes", "acesso paciente", "convite", "whatsapp", "token", "buscar paciente", "aceite", "termos", "lgpd"],
+    "includeInPrint": true,
+    "printOrder": 2,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-clube-sorriso-niveis-protocolo",
+    "profile": "receptionist",
+    "category": "Clube Sorriso v1.0 e Protocolo Diamante",
+    "title": "Como aplicar as regras do Clube Sorriso v1.0, Fast-Track e Protocolo de Prioridade Diamante?",
+    "summary": "Conheça os 4 níveis oficiais (Bronze a Diamante), a entrada acelerada por contrato comercial, entrega de presentes de ascensão e o protocolo de atendimento Diamante.",
+    "steps": [
+      "Níveis e multiplicadores oficiais: Bronze (1,00x · cadastro e 1ª consulta), Prata (1,15x · 2.500 pts de status em 12 meses ou 2 indicações convertidas), Ouro (1,25x · 7.000 pts ou contrato ≥ R$ 7.000 com entrada paga) e Diamante (1,50x · 15.000 pts ou contrato ≥ R$ 15.000 com entrada paga).",
+      "Fast-track comercial: ao fechar contrato ≥ R$ 7.000 (Ouro) ou ≥ R$ 15.000 (Diamante) com entrada paga, o paciente já entra no nível imediatamente e o multiplicador incide sobre cada parcela paga em dia. Em caso de cancelamento ou inadimplência > 60 dias, o nível é recalculado pelos pontos pagos.",
+      "Presentes de ascensão (entregar sempre pessoalmente na clínica com cartão assinado — nunca enviar pelo correio sem contato): Prata (Kit Cuidado Profissional Curaprox), Ouro (Escova elétrica Oral-B Pro Series 1) e Diamante (Irrigador oral Waterpik Cordless Enhance WF21 com orientação de uso).",
+      "Protocolo de Prioridade Diamante: urgência odontológica no mesmo dia ou em até 24h; 2 horários reservados por semana em cada unidade (liberados para lista de espera 48h antes se não utilizados); Concierge via WhatsApp com resposta em até 1h no horário comercial; espera máxima de 10 minutos na recepção; atendimento integrado Palmas/Paraíso sem repetir cadastro; e ligação pós-procedimento em até 48h.",
+      "Atenção ética e Google Reviews: nunca prometa pontos por avaliações no Google (violação de política do Google). Para coletar feedback com pontos (+30 pts base), utilize sempre a pesquisa interna de satisfação (NPS) do aplicativo."
+    ],
+    "tip": "Conta Família: titulares Ouro podem vincular até 3 dependentes (cônjuge/filhos) somando pontos ao saldo; titulares Diamante vinculam até 5 dependentes, que recebem multiplicador Prata (1,15x) enquanto o titular for Diamante.",
+    "keywords": ["clube sorriso", "niveis", "bronze", "prata", "ouro", "diamante", "fast-track", "protocolo diamante", "concierge", "urgencia 24h", "presente ascensao", "conta familia", "google"],
+    "includeInPrint": true,
+    "printOrder": 3,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-baixa-voucher",
+    "profile": "receptionist",
+    "category": "Clube Sorriso v1.0 e Protocolo Diamante",
+    "title": "Como validar e dar baixa em vouchers (Clube Sorriso, Crédito Sorriso e BRT-ANIV)?",
+    "summary": "Valide o código no modal de Vouchers respeitando o limite de 30% do Crédito Sorriso e a avaliação clínica obrigatória para serviços.",
+    "steps": [
+      "No menu superior, abra Resgate / Baixa de Vouchers (Clube Sorriso).",
+      "Digite ou cole o código apresentado pelo paciente (ex.: BT-XXXX ou BRT-ANIV-XXXX) e confira se o nível e a validade estão ativos.",
+      "Para Crédito Sorriso: confirme o mínimo de 3.000 pontos (1.000 pts = R$ 30,00) e verifique o teto máximo de 30% de abatimento sobre o valor do pagamento.",
+      "Regra Clínica Inegociável: para vouchers de serviços clínicos (flúor, profilaxia extra, manutenção de lentes, simulação digital, clareamento) ou refil de gel clareador, a baixa definitiva só ocorre após avaliação e aprovação do cirurgião-dentista. Se houver contraindicação clínica, cancele o voucher e devolva integralmente os pontos ao saldo do paciente.",
+      "Para vouchers de aniversário (BRT-ANIV), a baixa move automaticamente o card do paciente no funil Aniversariantes do CRM para Voucher Resgatado com auditoria."
+    ],
+    "keywords": ["baixa voucher", "validar voucher", "resgatar", "brt-aniv", "clube sorriso", "credito sorriso", "30%", "avaliacao clinica", "estorno"],
+    "includeInPrint": true,
+    "printOrder": 4,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-campanha-lancamento-sorriso",
+    "profile": "receptionist",
+    "category": "CRM Comercial Multi-Funil",
+    "title": "Como operar o funil Lançamento Sorriso Bertuol e a Campanha WhatsApp?",
+    "summary": "Gere lotes de pacientes elegíveis na fase Lead Gerado para envio cadenciado de convites com link e QR Code via WhatsApp (WAHA / n8n).",
+    "steps": [
+      "No CRM, abra o funil Lançamento Sorriso Bertuol e clique em Campanha WhatsApp para preparar o lote de pacientes elegíveis.",
+      "Revise a lista gerada e aprove o lote: os leads são gravados na etapa inicial Lead Gerado já com mensagem personalizada e link oficial de acesso.",
+      "A automação externa (n8n + WAHA) consulta os leads em Lead Gerado, valida o número no WhatsApp, aplica atraso anti-bloqueio entre envios (ex.: 10 disparos por hora) e avança automaticamente cada card após o envio.",
+      "Acompanhe o retorno dos pacientes no Kanban conforme eles ativam o app, aceitam o regulamento e agendam a revisão."
+    ],
+    "keywords": ["lancamento sorriso", "campanha whatsapp", "lead gerado", "waha", "n8n", "convite", "qr code", "lote"],
+    "includeInPrint": true,
+    "printOrder": 5,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-crm-funis",
+    "profile": "receptionist",
+    "category": "CRM Comercial Multi-Funil",
+    "title": "Quais funis existem no CRM e como usar a captura rápida e a ficha livre?",
+    "summary": "Trabalhe com os funis Recall 6+, Campanhas, Orçamentos em Aberto, Aniversariantes, Lançamento Sorriso Bertuol e funis personalizados.",
+    "steps": [
+      "Abra o CRM no cabeçalho principal e selecione o funil desejado na barra de funis.",
+      "Use a barra de Captura Rápida acima do Kanban para registrar leads de balcão, WhatsApp ou @instagram em uma única linha.",
+      "Arraste os cards entre colunas (Drag & Drop) ou clique em qualquer card para abrir a gaveta editável com notas cronológicas, follow-up, rótulos e campos livres.",
+      "Para criar novos funis ou editar etapas de ganho/perda, utilize o botão de Gerenciar Funis (perfis autorizados)."
+    ],
+    "keywords": ["crm", "funil", "kanban", "recall", "campanhas", "orcamentos", "captura rapida", "ficha livre", "drag and drop"],
+    "includeInPrint": true,
+    "printOrder": 6,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-crm-agendamento-clinicorp",
+    "profile": "receptionist",
+    "category": "CRM Comercial Multi-Funil",
+    "title": "Como agendar um lead do CRM direto na agenda oficial do Clinicorp?",
+    "summary": "Consulte horários livres ao vivo do dentista e grave o agendamento no Clinicorp sem sair do CRM.",
+    "steps": [
+      "No card ou na gaveta do lead no CRM, clique em Agendar Consulta.",
+      "Escolha a unidade, o profissional e a data: o sistema lê a grade real do Clinicorp mostrando horários livres, ocupados e bloqueios.",
+      "Selecione o horário disponível e confirme: o paciente é localizado ou cadastrado no Clinicorp, a consulta é criada oficialmente e o card avança automaticamente para etapa de ganho."
+    ],
+    "keywords": ["agendar", "clinicorp", "bidirecional", "horario livre", "bloqueio", "converter lead"],
+    "includeInPrint": true,
+    "printOrder": 7,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-crm-filtros-rotulos",
+    "profile": "receptionist",
+    "category": "CRM Comercial Multi-Funil",
+    "title": "Como filtrar o CRM por data e organizar atendimentos com rótulos?",
+    "summary": "Combine filtros de data (Entrada, Follow-up, Orçamento, Agendamento) com etiquetas coloridas customizadas.",
+    "steps": [
+      "Na barra de filtros do CRM, escolha qual campo de data deseja analisar e selecione um atalho (Hoje, 7 dias, 30 dias, Este mês) ou período personalizado.",
+      "Os indicadores (KPIs) no topo, o Kanban e a Lista são recalculados automaticamente para o período escolhido.",
+      "Clique em Rótulos no cabeçalho do CRM (ou + Rótulo na barra de filtros) para criar, editar cores ou aplicar etiquetas rápidas nos cards."
+    ],
+    "keywords": ["filtro data", "periodo", "rotulos", "etiquetas", "tags", "kpi", "follow-up"],
+    "includeInPrint": true,
+    "printOrder": 8,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-crm-aniversariantes",
+    "profile": "receptionist",
+    "category": "Pipeline de Aniversariantes (BRT-ANIV)",
+    "title": "Como funciona o Pipeline de Aniversariantes e a Automação Diária de Vouchers?",
+    "summary": "Todo dia o sistema identifica os aniversariantes exatos do dia, envia o voucher BRT-ANIV-XXXX no WhatsApp e cria o card no CRM.",
+    "steps": [
+      "Abra o funil Aniversariantes no CRM para acompanhar as 5 etapas: Aniversariante do Dia, Voucher Enviado, Cortesia Agendada, Voucher Resgatado e Expirado / Sem Retorno.",
+      "O agendador diário do servidor (e o webhook opcional do n8n) busca automaticamente os pacientes que fazem aniversário no dia exato (DD/MM em Brasília), gera um voucher único BRT-ANIV-XXXX válido por 7 dias, dispara o WhatsApp e cria o card com follow-up para D+4.",
+      "Cada card mostra o código BRT-ANIV-XXXX com cópia em 1 clique e contagem regressiva de vencimento.",
+      "Para ajustar horário, mensagem, simular (Dry-Run) ou copiar a configuração do n8n, clique em Automação Diária dentro do funil (acesso gerencial/admin)."
+    ],
+    "tip": "O motor possui proteção contra duplicidade anual: mesmo rodando servidor + n8n no mesmo dia, nenhum paciente recebe o voucher duas vezes no mesmo ano.",
+    "keywords": ["aniversariantes", "automacao diaria", "brt-aniv", "voucher aniversario", "n8n", "whatsapp", "dry-run", "7 dias"],
+    "includeInPrint": true,
+    "printOrder": 9,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-orcamentos-historico",
+    "profile": "receptionist",
+    "category": "Orçamentos e Relatórios do CRM",
+    "title": "Como importar o histórico de até 1 ano de Orçamentos em Aberto do Clinicorp?",
+    "summary": "Carregue orçamentos OPEN em janelas seguras sem duplicidade, com simulação prévia e backup CSV/JSON.",
+    "steps": [
+      "No CRM, acesse o funil Orçamentos em Aberto e clique em Importar Histórico (disponível para gerência e administradores).",
+      "Defina o período (até 366 dias), a unidade e execute primeiro uma Simulação (Dry-Run) para conferir quantidades e valores.",
+      "Confirme a importação real para gravar apenas os orçamentos novos no Supabase (sem duplicar os existentes) e baixe o backup em CSV (Excel) ou JSON se desejar."
+    ],
+    "keywords": ["orcamentos", "importar historico", "backfill", "1 ano", "clinicorp", "open", "csv", "json"],
+    "includeInPrint": true,
+    "printOrder": 10,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-relatorios-crm",
+    "profile": "receptionist",
+    "category": "Orçamentos e Relatórios do CRM",
+    "title": "Como acessar os Relatórios Gerenciais do CRM e exportar CSV ou PDF A4?",
+    "summary": "Acompanhe conversão, receita de orçamentos, motivos de perda e alertas de SLA com exportação em 1 clique.",
+    "steps": [
+      "Dentro do CRM, clique na aba Relatórios no topo.",
+      "Alterne entre Todos os Funis ou o funil atual, respeitando os filtros de data e unidade selecionados.",
+      "Analise KPIs executivos, funil de conversão, ranking de motivos de perda, comparativos por unidade/dentista/origem e alertas de SLA acima de 48h (clique no alerta para abrir a ficha do lead).",
+      "Use Exportar CSV para abrir no Excel ou Imprimir PDF A4 para gerar o relatório gerencial formatado."
+    ],
+    "keywords": ["relatorios", "dashboard", "pdf", "csv", "excel", "sla", "motivo perda", "conversao"],
+    "includeInPrint": true,
+    "printOrder": 11,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-totem-marketing",
+    "profile": "receptionist",
+    "category": "QR Code, Totem e Mensageria",
+    "title": "Como imprimir o Totem de Check-in (A4) ou exportar o QR Code para folders?",
+    "summary": "Gere a folha A4 do balcão ou baixe o QR Code do Portal em PNG alta resolução e SVG vetorial.",
+    "steps": [
+      "Acesse Gestão → QR Code e Totem no cabeçalho.",
+      "No modo Totem de Check-in (Recepção), escolha a unidade e clique em Imprimir Folha A4 para colocar no balcão.",
+      "No modo Folder Marketing (Pacientes), escolha cor (Teal Bertuol ou Preto) e fundo transparente para baixar em PNG (1200x1200 px) ou SVG vetorial."
+    ],
+    "keywords": ["totem", "qr code", "imprimir", "folder", "marketing", "png", "svg", "balcao"],
+    "includeInPrint": true,
+    "printOrder": 12,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  },
+  {
+    "id": "rec-mensageria-equipe",
+    "profile": "receptionist",
+    "category": "QR Code, Totem e Mensageria",
+    "title": "Como usar a Mensageria Interna Multi-Participante com dentistas e pacientes?",
+    "summary": "Adicione dentistas ou colegas na mesma conversa com atribuição automática de responsável.",
+    "steps": [
+      "Abra a Mensageria Interna no cabeçalho para ver conversas com pacientes e equipe da unidade.",
+      "Ao responder ou iniciar um atendimento, o sistema atribui automaticamente o responsável (substituindo Sem responsável pelo seu nome).",
+      "Use o botão de participantes no topo do chat para incluir ou remover dentistas e outros membros da recepção na mesma conversa, podendo enviar texto, áudio e fotos."
+    ],
+    "keywords": ["mensageria", "chat", "participantes", "responsavel", "dentista", "audio", "foto"],
+    "includeInPrint": true,
+    "printOrder": 13,
+    "updatedInVersion": "1.9.8",
+    "lastReviewedAt": "2026-11-27"
+  }
+]

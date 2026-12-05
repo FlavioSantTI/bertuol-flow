@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manual & Tutorial do Paciente • Clube Sorriso Bertuol</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #147A80;
+      --primary-dark: #0E585D;
+      --primary-light: #1FB5BD;
+      --gold: #FFCC29;
+      --gold-dark: #D97706;
+      --dark: #1A1A1A;
+      --gray-bg: #F8FAFC;
+      --gray-border: #E2E8F0;
+      --text-muted: #64748B;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      background-color: #E2E8F0;
+      color: var(--dark);
+      line-height: 1.45;
+      padding: 15px;
+      -webkit-print-color-adjust: exact;
+    }
+
+    /* Page container setup for strict 2-page layout */
+    .doc-wrapper {
+      max-width: 210mm;
+      margin: 0 auto;
+      background: white;
+    }
+
+    .page {
+      width: 210mm;
+      min-height: 297mm;
+      padding: 15mm 18mm;
+      margin-bottom: 10px;
+      background: white;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      break-after: page;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .page:last-child {
+      margin-bottom: 0;
+      page-break-after: avoid;
+      break-after: avoid;
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #147A80 0%, #199A9F 50%, #23B3BB 100%);
+      color: white;
+      border-radius: 14px;
+      padding: 20px 24px;
+      text-align: center;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 15px rgba(20, 122, 128, 0.2);
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(6px);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      color: #FFCC29;
+      border: 1px solid rgba(255, 204, 41, 0.3);
+    }
+
+    .header h1 {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 4px;
+      letter-spacing: -0.5px;
+      color: #FFFFFF;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+    }
+
+    .header p {
+      font-size: 12.5px;
+      color: #FFFFFF;
+      font-weight: 600;
+      opacity: 1;
+      max-width: 500px;
+      margin: 0 auto 12px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+
+    .actions-bar {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+
+    .btn-white {
+      background: white;
+      color: var(--primary);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .btn-white:hover {
+      background: #f1f5f9;
+    }
+
+    .btn-gold {
+      background: var(--gold);
+      color: #1A1A1A;
+      box-shadow: 0 2px 8px rgba(255, 204, 41, 0.3);
+    }
+
+    .btn-gold:hover {
+      background: #f8c117;
+    }
+
+    /* Section styling */
+    section {
+      margin-bottom: 14px;
+    }
+
+    h2 {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 2px solid #E6F7F7;
+      padding-bottom: 4px;
+    }
+
+    p, li {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    ul, ol {
+      padding-left: 16px;
+      margin-bottom: 8px;
+    }
+
+    /* Compact Grid Layouts */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .card {
+      background: var(--gray-bg);
+      border: 1px solid var(--gray-border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .card h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--dark);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .highlight-box {
+      background: #E6F7F7;
+      border: 1px solid #B2EBF2;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 10px;
+    }
+
+    .highlight-box h3 {
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      padding-top: 10px;
+      border-top: 1px solid var(--gray-border);
+      font-size: 11px;
+      color: #94A3B8;
+      margin-top: 10px;
+    }
+
+    .page-number {
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    @media print {
+      body {
+        background: white;
+        padding: 0;
+      }
+      .doc-wrapper {
+        max-width: 100%;
+      }
+      .page {
+        box-shadow: none;
+        border: none;
+        margin: 0;
+        padding: 12mm 15mm;
+        height: 297mm;
+        page-break-after: always;
+        break-after: page;
+      }
+      .actions-bar {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="doc-wrapper">
+
+    <!-- ================= PAGE 1 ================= -->
+    <div class="page">
+      <div>
+        <header class="header">
+          <div class="brand-pill">
+            <span>⭐ Clube Sorriso Bertuol</span>
+          </div>
+          <h1>Manual & Tutorial do Paciente</h1>
+          <p>Guia rápido de instalação do aplicativo, ativação de notificações e vantagens exclusivas do clube de benefícios.</p>
+          
+          <div class="actions-bar">
+            <button onclick="window.print()" class="btn btn-white">
+              <span>📄 Imprimir / Salvar PDF (2 Páginas)</span>
+            </button>
+            <a href="/paciente" class="btn btn-gold">
+              <span>🌟 Abrir Portal do Paciente</span>
+            </a>
+          </div>
+        </header>
+
+        <!-- SEÇÃO 1: INSTALAÇÃO E PRIMEIRO ACESSO -->
+        <section>
+          <h2>📱 1. Como Instalar o App & Primeiro Acesso (Aceite LGPD)</h2>
+          <p>O aplicativo funciona direto no seu celular (PWA), sem ocupar memória ou precisar da App Store / Google Play.</p>
+          
+          <div class="grid-2">
+            <div class="card">
+              <h3>🤖 No Android (Chrome)</h3>
+              <ol style="font-size: 11px; color: var(--text-muted); padding-left: 14px; margin-bottom: 0;">
+                <li>Abra o link do Portal (<strong>/paciente</strong>) no Chrome.</li>
+                <li>Toque nos <strong>três pontinhos (⋮)</strong> no canto superior direito.</li>
+                <li>Toque em <strong>"Instalar aplicativo"</strong> e confirme.</li>
+              </ol>
+            </div>
+
+            <div class="card">
+              <h3>🍎 No iPhone / iOS (Safari)</h3>
+              <ol style="font-size: 11px; color: var(--text-muted); padding-left: 14px; margin-bottom: 0;">
+                <li>Abra o link usando obrigatoriamente o <strong>Safari</strong>.</li>
+                <li>Toque em <strong>Compartilhar (⎋)</strong> na barra inferior.</li>
+                <li>Escolha <strong>"Adicionar à Tela de Início"</strong> e confirme.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="highlight-box" style="margin-bottom: 0; padding: 9px 14px;">
+            <h3>🛡️ Aceite Obrigatório dos Termos & LGPD no 1º Acesso</h3>
+            <p style="font-size: 11px; margin-bottom: 0; color: var(--dark);">
+              Ao entrar pela primeira vez com seu <strong>Celular/CPF + Senha</strong> (ou link de convite), o sistema exibe o <strong>Regulamento Oficial do Clube Sorriso Bertuol (v1.0)</strong> e a <strong>Política de Privacidade (LGPD)</strong>. Leia até o final, marque as 3 declarações e toque em <strong>"Aceitar Termos e Entrar no Clube"</strong>. O aceite fica registrado com data, hora e protocolo auditável — e você pode reler seu comprovante a qualquer momento no cabeçalho do app.
+            </p>
+          </div>
+        </section>
+
+        <!-- SEÇÃO 2: NOTIFICAÇÕES -->
+        <section>
+          <h2>🔔 2. Ative as Notificações no Celular</h2>
+          <ul style="font-size: 11px; margin-bottom: 0;">
+            <li>No primeiro acesso após aceitar os termos, toque em <strong>"Ativar Notificações"</strong> e depois em <strong>Permitir</strong>.</li>
+            <li>Você receberá lembretes de consultas, alertas de pontos creditados, mudança de nível e presente no mês do seu aniversário.</li>
+          </ul>
+        </section>
+
+        <!-- SEÇÃO 3: CLUBE SORRISO v1.0 -->
+        <section>
+          <h2>⭐ 3. Clube Sorriso Bertuol v1.0 — Pontos e 4 Níveis</h2>
+          <p style="font-size: 11.5px;">Todo paciente ativo participa gratuitamente. Pontos têm <strong>validade de 24 meses</strong> e multiplicam conforme o seu nível:</p>
+          
+          <div class="grid-2" style="margin-bottom: 8px;">
+            <div class="card" style="padding: 9px 12px;">
+              <h3>🏆 4 Níveis & Multiplicadores</h3>
+              <ul style="font-size: 10.8px; margin-bottom: 0; padding-left: 14px;">
+                <li><strong>Bronze (1,00x):</strong> Cadastro + 1ª consulta · Boas-vindas + catálogo Bronze</li>
+                <li><strong>Prata (1,15x):</strong> 2.500 pts (12m) ou 2 indicações · Kit Curaprox + lista preferencial</li>
+                <li><strong>Ouro (1,25x):</strong> 7.000 pts (12m) ou contrato ≥ R$ 7.000 · Oral-B Pro + Conta Família (3)</li>
+                <li><strong>Diamante (1,50x):</strong> 15.000 pts (12m) ou contrato ≥ R$ 15.000 · Waterpik + Urgência 24h</li>
+              </ul>
+            </div>
+
+            <div class="card" style="padding: 9px 12px;">
+              <h3>✨ Como Acumular Pontos</h3>
+              <ul style="font-size: 10.8px; margin-bottom: 0; padding-left: 14px;">
+                <li><strong>Pagamentos:</strong> 1 pt status + 1 pt base × nível por R$ 1,00 pago</li>
+                <li><strong>Boas-vindas:</strong> +100 pts perfil completo · +50 pts anamnese digital</li>
+                <li><strong>Constância:</strong> +20 pts check-in Totem · +150 pts revisão semestral · +15 pts parcela em dia</li>
+                <li><strong>Indicação & Relacionamento:</strong> +500 pts indicação · +150 pts aniversário · +30 pts NPS interno</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="footer">
+        <p><strong>Bertuol Odontologia Avançada</strong> • Clube Sorriso Bertuol v1.0 (Regulamento Oficial) | <span class="page-number">Página 1 de 2</span></p>
+      </footer>
+    </div>
+
+
+    <!-- ================= PAGE 2 ================= -->
+    <div class="page">
+      <div>
+        <header class="header" style="margin-bottom: 14px; padding: 16px 20px;">
+          <div class="brand-pill" style="margin-bottom: 4px;">⭐ Vantagens, Crédito Sorriso & Regras</div>
+          <h1 style="font-size: 18px; margin-bottom: 2px;">Manual do Paciente • Parte 2</h1>
+          <p style="font-size: 11.5px; margin-bottom: 0;">Catálogo de 15 Recompensas, Crédito Sorriso, Vouchers Digitais e Jornada na Clínica.</p>
+        </header>
+
+        <!-- SEÇÃO 4: VOUCHERS E CRÉDITO SORRISO -->
+        <section>
+          <h2>🎁 4. Catálogo de Vantagens, Crédito Sorriso & Vouchers</h2>
+          <p style="font-size: 11.5px;">Na aba <strong>Prêmios / Catálogo</strong>, troque seus pontos por 15 recompensas oficiais (<em>Crédito Sorriso, Serviços da Clínica e Produtos de Cuidado Bucal</em>):</p>
+          
+          <ol style="font-size: 11px;">
+            <li>Escolha o benefício (ex.: <strong>Fio Oral-B · 600 pts</strong>, <strong>Escova Curaprox CS 5460 · 1.300 pts</strong>, <strong>Aplicação de Flúor · 1.500 pts</strong>, <strong>Profilaxia Extra · 3.000 pts</strong> ou <strong>Crédito Sorriso · 1.000 pts = R$ 30,00</strong> a partir de 3.000 pts).</li>
+            <li>Toque em <strong>Resgatar</strong> para emitir seu <strong>Voucher Digital (`BRT-XXXX`) com QR Code</strong>, válido nas unidades Palmas e Paraíso.</li>
+            <li>Apresente o QR Code na recepção para validação no atendimento.</li>
+          </ol>
+
+          <div class="highlight-box" style="margin-top: 8px; margin-bottom: 0; padding: 9px 14px;">
+            <h3>⚖️ Regras Importantes de Transparência</h3>
+            <ul style="font-size: 10.8px; margin-bottom: 0; padding-left: 14px; color: var(--dark);">
+              <li><strong>Crédito Sorriso:</strong> 1.000 pts = R$ 30,00 (mínimo 3.000 pts), limitado a até <strong>30% do valor</strong> do pagamento.</li>
+              <li><strong>Regra Clínica Inegociável:</strong> todo resgate de serviço clínico passa por avaliação do cirurgião-dentista; havendo contraindicação, os pontos são estornados integralmente.</li>
+              <li><strong>Ética e Transparência:</strong> pontos valem 24 meses, são intransferíveis (salvo Conta Família) e avaliações no Google não geram pontuação.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- SEÇÃO 5: JORNADA DO PACIENTE -->
+        <section>
+          <h2>🚀 5. Sua Jornada Completa em Cada Consulta</h2>
+          
+          <div class="grid-2">
+            <div class="card">
+              <h3>1️⃣ Antes da Consulta</h3>
+              <p style="font-size: 11px; margin-bottom: 0;">
+                Ao receber o lembrete, abra o app e toque em <strong>Confirmar Presença</strong> (com 24h+ de antecedência) para garantir sua vaga e somar <strong>+10 pts base</strong>.
+              </p>
+            </div>
+
+            <div class="card">
+              <h3>2️⃣ Na Chegada à Clínica</h3>
+              <p style="font-size: 11px; margin-bottom: 0;">
+                Escaneie o <strong>QR Code do Totem</strong> na recepção para fazer check-in sem fila. Seu dentista é avisado na hora e você soma <strong>+20 pts base</strong>!
+              </p>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 8px; padding: 10px 14px;">
+            <h3 style="color: var(--primary);">3️⃣ Acompanhe seu Extrato, Nível e Termos</h3>
+            <p style="font-size: 11px; margin-bottom: 0;">
+              Consulte seu saldo, validade de 24 meses, barra de progresso para o próximo nível, vouchers ativos e o <strong>comprovante do aceite dos Termos & LGPD</strong> diretamente pelo portal.
+            </p>
+          </div>
+        </section>
+
+        <!-- DICA EXTRA -->
+        <div class="highlight-box" style="margin-top: 10px; margin-bottom: 0;">
+          <h3 style="display: flex; align-items: center; gap: 6px;">💡 Dica de Ouro</h3>
+          <p style="font-size: 11px; margin-bottom: 0; color: var(--dark);">
+            Mantenha o app fixado na tela inicial do seu celular e retorne preventivamente a cada 6 meses: além de cuidar da saúde do seu sorriso, você acelera sua subida para os níveis <strong>Ouro</strong> e <strong>Diamante</strong>!
+          </p>
+        </div>
+      </div>
+
+      <footer class="footer">
+        <p><strong>Bertuol Odontologia Avançada</strong> • Clube Sorriso Bertuol v1.0 · Bertuol Flow v1.9.8 | <span class="page-number">Página 2 de 2</span></p>
+        <p style="margin-top: 2px;">Central de Ajuda e Regulamento: <strong>bertuolflow.app-bertuol.tech/suporte</strong> · WhatsApp Oficial da Clínica</p>
+      </footer>
+    </div>
+
+  </div>
+
+</body>
+</html>
